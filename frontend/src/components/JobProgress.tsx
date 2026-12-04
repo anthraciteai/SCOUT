@@ -1,3 +1,4 @@
+import { card, row, tab, tabs, textMeta } from "../ui";
 import { useEffect, useRef, useState } from "react";
 import type { JobStatus } from "../api";
 
@@ -64,9 +65,9 @@ export default function JobProgress({
   const err = status.state === "error";
   const elapsed = status.elapsed != null ? `${Math.round(status.elapsed)}s` : "";
   return (
-    <div className="card" style={{ padding: "10px 14px" }}>
+    <div className={card} style={{ padding: "10px 14px" }}>
       <div
-        className="row"
+        className={row}
         style={{ justifyContent: "space-between", alignItems: "baseline", gap: 10 }}
       >
         <span style={{ fontSize: 13 }}>
@@ -82,7 +83,7 @@ export default function JobProgress({
             </>
           )}
         </span>
-        <span className="meta" style={{ fontSize: 12 }}>
+        <span className={textMeta} style={{ fontSize: 12 }}>
           {err ? "" : elapsed}
         </span>
       </div>
@@ -108,7 +109,7 @@ export default function JobProgress({
           />
         </div>
       )}
-      <div className="meta" style={{ fontSize: 11, marginTop: 6 }}>
+      <div className={textMeta} style={{ fontSize: 11, marginTop: 6 }}>
         Running on the server — safe to leave this page or open another tab; it won't restart or
         double-charge.
       </div>

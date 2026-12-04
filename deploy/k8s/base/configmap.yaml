@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: scout-config
+data:
+  SCOUT_MODE: local
+  LLM_PROVIDER: ollama
+  STORAGE_BACKEND: disk
+  OLLAMA_BASE_URL: http://ollama:11434
+  OLLAMA_MODEL: llama3.2:3b
+  OLLAMA_NUM_CTX: "4096"
+  OLLAMA_FALLBACK_MODEL: llama3.1:8b
+  OLLAMA_EMBED_MODEL: nomic-embed-text
+  DATABASE_URL: sqlite:////data/scout.db
+  DATA_DIR: /data
+  VAULT_DIR: /data/vault
+  AUTH_DISABLED: "true"
+  DEFAULT_COMPANY: anthracite
+  USE_DOCLING: "false"
+  AWS_REGION: us-east-1
+  BACKEND_UPSTREAM: http://backend:8000

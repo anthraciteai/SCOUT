@@ -110,6 +110,32 @@ async def search_topics(search_param: str, size: int = 10, page: int = 0) -> Any
     )
 
 
+# The solicitations catalog lives under a *different* base path than topics
+# (`/submissions/...` vs the `/topics/...` base_url above), so hit it by full URL.
+SOLICITATIONS_URL = (
+    "https://www.dodsbirsttr.mil/submissions/api/public/solicitations/baa-search"
+)
+
+
+async def search_solicitations(
+    *,
+    sort_by: str = "programYear,desc",
+    is_active: Optional[bool] = None,
+    size: int = 200,
+    page: int = 0,
+) -> Any:
+    """BAA/solicitation catalog. Buckets come keyed by status (active, upcoming,
+    archived). `is_active=True` returns active+upcoming; omit it for archived too."""
+    params: dict[str, Any] = {
+        "searchParam": json.dumps({"sortBy": sort_by}, separators=(",", ":")),
+        "size": size,
+        "page": page,
+    }
+    if is_active is not None:
+        params["isActive"] = "true" if is_active else "false"
+    return await get_json(SOLICITATIONS_URL, params=params)
+
+
 async def get_topic(topic_id: str) -> Any:
     # The rich topic content lives at /details (objective, description, phases,
     # keywords, tech/focus areas). Summary metadata (title/code/status) comes

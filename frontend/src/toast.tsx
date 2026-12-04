@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useState, ReactNode } from "react";
+import { toast as toastCls, toastWrap } from "./ui";
 
 type ToastType = "success" | "error" | "info";
 
@@ -27,15 +28,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       setToasts((cur) => [...cur, { id, message, type }]);
       setTimeout(() => dismiss(id), 3500);
     },
-    [dismiss]
+    [dismiss],
   );
 
   return (
     <Ctx.Provider value={{ show }}>
       {children}
-      <div className="toast-wrap">
+      <div className={toastWrap}>
         {toasts.map((t) => (
-          <div key={t.id} className={`toast ${t.type}`} onClick={() => dismiss(t.id)}>
+          <div key={t.id} className={toastCls(t.type)} onClick={() => dismiss(t.id)}>
             {t.message}
           </div>
         ))}

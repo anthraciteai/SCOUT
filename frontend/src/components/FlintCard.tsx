@@ -32,6 +32,7 @@ function FlintCardInner({ rec }: { rec: FlintResult }) {
   const sparks = Array.isArray(rec.sparks) ? rec.sparks : [];
   const tools = Array.isArray(rec.tools_in_play) ? rec.tools_in_play : [];
   const fake = asList(rec.do_not_fake);
+  const empty = !rec.persona_read && tools.length === 0 && sparks.length === 0 && !rec.left_field;
 
   return (
     <div className="flex flex-col gap-3">
@@ -40,6 +41,12 @@ function FlintCardInner({ rec }: { rec: FlintResult }) {
         <strong className="text-[15px]">Flint</strong>
         <span className="text-[12px] text-faint">· creative toolwright — only your real stack</span>
       </div>
+
+      {empty && (
+        <p className="m-0 rounded-xl border border-hair bg-surface2/60 px-3 py-2.5 text-[13px] leading-relaxed text-muted">
+          Flint came back empty (no sparks). Re-run to force another JSON pass.
+        </p>
+      )}
 
       {rec.persona_read && (
         <p className="m-0 text-[14px] leading-relaxed text-ink">{asText(rec.persona_read)}</p>

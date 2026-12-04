@@ -1,3 +1,4 @@
+import { btn, card, collabOverlap, collabPanel, cx, kv, pill, row, spread, tagCls, textMeta } from "../ui";
 import { useEffect, useState } from "react";
 import { OrgApi } from "../api";
 import type { CollabOverlap, CollabReport, SbirWorkspace } from "../types";
@@ -108,32 +109,32 @@ export default function OrgDesk({
   const involved = new Set(overlaps.flatMap((o) => o.who));
 
   return (
-    <div className="card" style={{ borderColor: "#e6c07b" }}>
-      <div className="row spread">
+    <div className={card} style={{ borderColor: "#e6c07b" }}>
+      <div className={cx(row, spread)}>
         <div>
           <h3 style={{ margin: 0 }}>{topicCode || title || topicId}</h3>
-          <div className="meta">
+          <div className={textMeta}>
             {ws.paths?.shared} (federated) · {ws.paths?.mine} (yours)
           </div>
         </div>
-        <div className="row">
-          {ws.cached_council && <span className="pill green">council cached</span>}
-          {ws.cached_flint && <span className="pill yellow">flint cached</span>}
+        <div className={row}>
+          {ws.cached_council && <span className={pill('green')}>council cached</span>}
+          {ws.cached_flint && <span className={pill('yellow')}>flint cached</span>}
           {(ws.chat_turns || 0) > 0 && (
-            <span className="pill">{ws.chat_turns} chat turns</span>
+            <span className={pill()}>{ws.chat_turns} chat turns</span>
           )}
           {overlaps.length > 0 && (
-            <span className="pill yellow">{overlaps.length} overlap{overlaps.length === 1 ? "" : "s"}</span>
+            <span className={pill('yellow')}>{overlaps.length} overlap{overlaps.length === 1 ? "" : "s"}</span>
           )}
         </div>
       </div>
 
       {ws.teammates && ws.teammates.length > 0 && (
         <div style={{ marginTop: 10 }}>
-          <div className="kv">Teammates on this org</div>
-          <div className="row" style={{ gap: 8, marginTop: 6 }}>
+          <div className={kv}>Teammates on this org</div>
+          <div className={row} style={{ gap: 8, marginTop: 6 }}>
             {ws.teammates.map((t) => (
-              <span className="tag" key={t.user_id} title={t.skills.join(", ")}>
+              <span className={tagCls} key={t.user_id} title={t.skills.join(", ")}>
                 {t.display_name}
                 {t.has_draft ? " · writing" : ""}
                 {t.has_flint ? " · flint" : ""}
@@ -144,16 +145,16 @@ export default function OrgDesk({
         </div>
       )}
 
-      <div className="collab-panel">
-        <div className="row spread" style={{ marginBottom: 6 }}>
+      <div className={collabPanel}>
+        <div className={cx(row, spread)} style={{ marginBottom: 6 }}>
           <div>
             <h3 style={{ margin: 0 }}>Approach overlap</h3>
-            <p className="meta" style={{ margin: "4px 0 0" }}>
+            <p className={textMeta} style={{ margin: "4px 0 0" }}>
               Private drafts stay private. The desk only sees approach cards (Flint sparks + section names).
             </p>
           </div>
           <button
-            className="ghost small"
+            className={btn({ variant: 'ghost', size: 'sm' })}
             disabled={busy !== null || (collab?.cards?.length || 0) < 2}
             onClick={async () => {
               setBusy("collab");
@@ -173,23 +174,23 @@ export default function OrgDesk({
         </div>
 
         {(collab?.cards?.length || 0) < 2 && (
-          <div className="meta">
+          <div className={textMeta}>
             Flags appear once two people run Flint or save a headed draft. Ken / Jake / Matt each keep their own
             prose.
           </div>
         )}
 
         {overlaps.map((o, i) => (
-          <div className="collab-overlap" key={`${o.theme}-${i}`}>
-            <div className="row spread">
+          <div className={collabOverlap} key={`${o.theme}-${i}`}>
+            <div className={cx(row, spread)}>
               <strong>{o.theme}</strong>
-              <span className="meta">{o.who.map((uid) => nameOf(collab, uid)).join(" · ")}</span>
+              <span className={textMeta}>{o.who.map((uid) => nameOf(collab, uid)).join(" · ")}</span>
             </div>
             {o.split && <p style={{ fontSize: 13, margin: "6px 0 0" }}>{o.split}</p>}
             {!!o.tools?.length && (
-              <div className="row" style={{ gap: 6, marginTop: 8 }}>
+              <div className={row} style={{ gap: 6, marginTop: 8 }}>
                 {o.tools.map((t) => (
-                  <span className="tag" key={t}>
+                  <span className={tagCls} key={t}>
                     {t}
                   </span>
                 ))}
@@ -197,7 +198,7 @@ export default function OrgDesk({
             )}
             <div style={{ marginTop: 8 }}>
               <button
-                className="small"
+                className={btn({ size: 'sm' })}
                 disabled={busy !== null}
                 onClick={() => promote(o)}
               >
@@ -208,20 +209,20 @@ export default function OrgDesk({
         ))}
 
         {(collab?.gaps || []).map((g) => (
-          <div className="meta" key={g} style={{ marginTop: 6 }}>
+          <div className={textMeta} key={g} style={{ marginTop: 6 }}>
             {g}
           </div>
         ))}
 
         {!!collab?.promote?.length && (
           <div style={{ marginTop: 10 }}>
-            <div className="kv">Collier — promote to shared/proposal.md</div>
+            <div className={kv}>Collier — promote to shared/proposal.md</div>
             <ul className="tight">
               {collab.promote.map((p) => (
                 <li key={p}>{p}</li>
               ))}
             </ul>
-            <button className="ghost small" disabled={busy !== null} onClick={() => promote()}>
+            <button className={btn({ variant: 'ghost', size: 'sm' })} disabled={busy !== null} onClick={() => promote()}>
               Insert all suggestions
             </button>
           </div>
@@ -229,11 +230,11 @@ export default function OrgDesk({
       </div>
 
       <h3>Shared proposal</h3>
-      <p className="meta">Everyone with an employees/&lt;you&gt; file can edit this. Helps Ken / Jake / Matt write together.</p>
+      <p className={textMeta}>Everyone with an employees/&lt;you&gt; file can edit this. Helps Ken / Jake / Matt write together.</p>
       <textarea rows={8} value={shared} onChange={(e) => setShared(e.target.value)} />
       <div style={{ marginTop: 8 }}>
         <button
-          className="ghost small"
+          className={btn({ variant: 'ghost', size: 'sm' })}
           disabled={busy !== null}
           onClick={async () => {
             setBusy("shared");
@@ -260,11 +261,11 @@ export default function OrgDesk({
       </div>
 
       <h3>My private draft</h3>
-      <p className="meta">Only you. Teammates see that you have a draft, not the text. Saving refreshes your approach card.</p>
+      <p className={textMeta}>Only you. Teammates see that you have a draft, not the text. Saving refreshes your approach card.</p>
       <textarea rows={6} value={draft} onChange={(e) => setDraft(e.target.value)} />
       <div style={{ marginTop: 8 }}>
         <button
-          className="ghost small"
+          className={btn({ variant: 'ghost', size: 'sm' })}
           disabled={busy !== null}
           onClick={async () => {
             setBusy("draft");

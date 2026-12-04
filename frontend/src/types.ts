@@ -10,6 +10,8 @@ export interface Topic {
   program?: string;
   solicitationTitle?: string;
   solicitationNumber?: string;
+  releaseNumber?: number | string;
+  cycleName?: string;
   topicQuestionCount?: number;
   noOfPublishedQuestions?: number;
   objective?: string;
@@ -72,6 +74,13 @@ export interface AnalysisRun {
   created_at: string;
   cached?: boolean;
   cached_at?: string;
+  policy?: {
+    gate_enabled?: boolean;
+    threshold?: number;
+    override?: boolean;
+    roles?: string[];
+    reason?: string;
+  };
   result?: {
     agents: Record<string, AgentResult>;
     council: CouncilResult;
@@ -157,6 +166,8 @@ export interface MatchItem {
   topic_status?: string;
   score: number;
   reasons: string[];
+  /** LLM sentence written at re-rank, or the first time the card is opened. */
+  llm_reason?: string | null;
   queries: string[];
   phrases?: string[];
   topic?: Topic;
@@ -179,13 +190,23 @@ export interface CatalogPassInfo {
 
 export interface CatalogTopic {
   topic_id: string;
+  topic_code?: string | null;
+  title?: string | null;
+  component?: string | null;
+  program?: string | null;
+  topic_status?: string | null;
+  solicitation_title?: string | null;
   phrases: string[];
   kinds?: Record<string, string>;
   source?: string;
   dsip_keywords?: string;
   has_embedding?: boolean;
   enriched?: boolean;
+  open_ms?: number | null;
+  close_ms?: number | null;
+  prerelease_ms?: number | null;
   indexed_at?: string;
+  topic?: Topic & Record<string, unknown>;
 }
 
 export interface MatchInbox {
@@ -268,10 +289,13 @@ export interface ScoutUser {
   display_name: string;
   company_id?: string;
   groups?: string[];
+  roles?: string[];
   auth?: string;
   skills?: string[];
   sbirs?: string[];
   in_company?: boolean;
+  verification_status?: "pending_manual_review" | "verified" | "rejected" | string;
+  cage_code?: string;
 }
 
 export interface AuthStatus {
@@ -292,6 +316,9 @@ export interface OrgEmployee {
 
 export interface OrgCompany {
   company_id: string;
+  company_name?: string;
+  cage_code?: string;
+  verification_status?: "pending_manual_review" | "verified" | "rejected" | string;
   mission: string;
   products: string;
   employees: OrgEmployee[];

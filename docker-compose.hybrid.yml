@@ -1,0 +1,26 @@
+# Hybrid: local UI/API/edge + AWS Bedrock LLM + real S3 vault (no Seaweed, no Keycloak).
+# Keep GPU compose if you still want local Ollama as fallback; LLM_PROVIDER=bedrock wins.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml -f docker-compose.edge.yml -f docker-compose.hybrid.yml up -d
+#
+# Requires .env: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, STORAGE_BUCKET, BEDROCK_MODEL_ID.
+
+services:
+  backend:
+    environment:
+      - SCOUT_MODE=local
+      - LLM_PROVIDER=bedrock
+      - STORAGE_BACKEND=s3
+      # Empty endpoint = real AWS S3 (not Seaweed)
+      - STORAGE_ENDPOINT=
+      # Org SCP only allows S3 in us-east-2; Bedrock Nova Lite works there (us-east-1 still verifying).
+      - STORAGE_BUCKET=${STORAGE_BUCKET:-anthracite-scout-vault-us-east-2}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+      - AWS_REGION=${AWS_REGION:-us-east-2}
+      - BEDROCK_REGION=${BEDROCK_REGION:-us-east-2}
+      # Cheap default until you say otherwise — NOT gpt-oss
+      - BEDROCK_MODEL_ID=${BEDROCK_MODEL_ID:-amazon.nova-lite-v1:0}
+      - BEDROCK_EMBED_MODEL_ID=${BEDROCK_EMBED_MODEL_ID:-amazon.titan-embed-text-v2:0}
+      - LLM_MAX_INFLIGHT=${LLM_MAX_INFLIGHT:-4}
+      - AUTH_DISABLED=${AUTH_DISABLED:-true}

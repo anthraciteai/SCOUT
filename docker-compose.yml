@@ -8,6 +8,11 @@
 #
 # GPU Ollama in-compose (only if you really want it; default uses the host snap):
 #   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+#
+# Local ALB twin (anthracite.local/Scout, targets not published):
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml -f docker-compose.edge.yml up -d
+#   → deploy/alb-anthracite.md
+
 
 services:
   # Optional in-compose Ollama (not used by default — host snap owns :11434).

@@ -1,3 +1,4 @@
+import { stream } from "../ui";
 import type { HewerResult } from "../types";
 import { asText, asList } from "./agentWorkspace";
 import ErrorBoundary from "./ErrorBoundary";
@@ -20,7 +21,7 @@ export function liftLabel(v?: number): string {
 function HewerCardInner({ rec }: { rec: HewerResult }) {
   if (!rec) return null;
   if (rec.raw && rec.heavy_lift == null && !rec.adaptation_plan) {
-    return <pre className="stream">{asText(rec.raw)}</pre>;
+    return <pre className={stream}>{asText(rec.raw)}</pre>;
   }
 
   const lift = rec.heavy_lift;

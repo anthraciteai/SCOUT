@@ -1,3 +1,4 @@
+import { card, cx, empty, pill, row, spinner, spread, subtitle, textMeta } from "../ui";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { OrgApi, TrackerApi } from "../api";
@@ -34,17 +35,17 @@ export default function GroupDesk() {
   const ws = selected ? workspaces[selected.topic_id] : undefined;
   const writers = ws?.writers || [];
 
-  if (loading) return <div className="spinner">Loading group desk…</div>;
+  if (loading) return <div className={spinner}>Loading group desk…</div>;
 
   if (tracked.length === 0) {
     return (
       <div>
         <h1>Group desk</h1>
-        <p className="subtitle">
-          Shared writing for SBIRs the company is actually bidding. Track a topic from Inbox or
-          Browse first — browsing the catalog does not open a desk.
+        <p className={subtitle}>
+          Shared writing for SBIRs the company is actually bidding. Track a topic from Topics
+          first — browsing the catalog does not open a desk.
         </p>
-        <div className="empty">
+        <div className={empty}>
           Nothing tracked. Add a topic to <Link to="/tracker">Pipeline</Link>, then Ken / Jake /
           Matt can overlap approaches here without sharing private drafts.
         </div>
@@ -55,12 +56,12 @@ export default function GroupDesk() {
   return (
     <div>
       <h1>Group desk</h1>
-      <p className="subtitle">
+      <p className={subtitle}>
         Only tracked SBIRs. Overlap matching is for when more than one person on the roster is
         writing. Teammates see that a draft exists, not the private text.
       </p>
 
-      <div className="card">
+      <div className={card}>
         {tracked.map((r) => {
           const w = workspaces[r.topic_id];
           const n = w?.writers?.length || 0;
@@ -78,21 +79,21 @@ export default function GroupDesk() {
               }}
               onClick={() => navigate(`/desk/${r.topic_id}`)}
             >
-              <div className="row spread">
+              <div className={cx(row, spread)}>
                 <span>
                   <strong>
                     {r.topic_code || r.topic_id} — {r.title}
                   </strong>
-                  <div className="meta">
+                  <div className={textMeta}>
                     {r.status.replace(/_/g, " ")}
                     {n > 0 ? ` · ${n} writer${n === 1 ? "" : "s"}` : ""}
                     {n < 2 ? " · waiting on a teammate" : ""}
                   </div>
                 </span>
-                <span className="row">
-                  {n >= 2 && <span className="pill green">group</span>}
+                <span className={row}>
+                  {n >= 2 && <span className={pill('green')}>group</span>}
                   {(w?.overlap_count || 0) > 0 && (
-                    <span className="pill yellow">{w?.overlap_count} overlap</span>
+                    <span className={pill('yellow')}>{w?.overlap_count} overlap</span>
                   )}
                 </span>
               </div>
@@ -102,7 +103,7 @@ export default function GroupDesk() {
       </div>
 
       {!selected && (
-        <div className="empty">Pick a tracked SBIR above to open the shared desk.</div>
+        <div className={empty}>Pick a tracked SBIR above to open the shared desk.</div>
       )}
 
       {selected && (
@@ -114,7 +115,7 @@ export default function GroupDesk() {
       )}
 
       {selected && writers.length < 2 && (
-        <p className="meta">
+        <p className={textMeta}>
           {writers.length === 1
             ? `${writers[0]} is on this desk. Match approaches unlocks when a second teammate writes.`
             : "Open this desk (Flint or a private draft) so teammates can join."}{" "}

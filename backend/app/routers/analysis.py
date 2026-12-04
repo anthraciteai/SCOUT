@@ -8,10 +8,12 @@ from pydantic import BaseModel
 from sqlmodel import Session, select
 
 from .. import agents, collab, dsip, jobs
+from ..config import settings
 from ..db import get_session
-from ..identity import Identity, current_identity, get_identity
-from ..models import AnalysisRun
+from ..identity import Identity, can_master_override, current_identity, get_identity
+from ..models import AnalysisRun, OpportunityMatch
 from ..resume_service import get_resume_text
+from ..usage_meter import count_events, record_event
 from ..vault import get_vault
 
 router = APIRouter(prefix="/api/analysis", tags=["analysis"])
@@ -24,6 +26,95 @@ class RunRequest(BaseModel):
     # Optional summary metadata keyed by topic_id: {topic_code, title, component,
     # program, topic_status, solicitation_title}. The details endpoint lacks these.
     topics_meta: Optional[dict[str, dict]] = None
+
+
+def _topic_match_score(session: Session, topic_id: str, resume_id: Optional[int]) -> Optional[float]:
+    row = None
+    if resume_id is not None:
+        row = session.exec(
+            select(OpportunityMatch)
+            .where(OpportunityMatch.topic_id == topic_id)
+            .where(OpportunityMatch.resume_id == resume_id)
+            .order_by(OpportunityMatch.created_at.desc())
+        ).first()
+    if row is None:
+        row = session.exec(
+            select(OpportunityMatch)
+            .where(OpportunityMatch.topic_id == topic_id)
+            .order_by(OpportunityMatch.created_at.desc())
+        ).first()
+    return float(row.score) if row is not None else None
+
+
+def _enforce_council_policy(session: Session, req: RunRequest, resume_id: Optional[int]) -> dict:
+    ident = current_identity()
+    if not ident:
+        return {"gate_enabled": False}
+    if not settings.council_gate_enabled:
+        return {
+            "gate_enabled": False,
+            "reason": "gate disabled by config",
+            "override": can_master_override(ident),
+            "roles": ident.roles,
+        }
+    override = can_master_override(ident)
+    prof = get_vault().read_json(f"companies/{ident.company_id}/profile.json") or {}
+    vstate = str(prof.get("verification_status") or "pending_manual_review")
+    if vstate != "verified" and not override:
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"Company verification status is '{vstate}'. Full council is blocked "
+                "until manual CAGE verification is complete."
+            ),
+        )
+    threshold = float(settings.council_min_score)
+    blocked: list[dict] = []
+    for tid in req.topic_ids:
+        score = _topic_match_score(session, tid, resume_id)
+        if score is None:
+            if not override:
+                blocked.append({"topic_id": tid, "score": None, "threshold": threshold})
+            continue
+        if score < threshold and not override:
+            blocked.append({"topic_id": tid, "score": score, "threshold": threshold})
+
+    if blocked:
+        b = blocked[0]
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"Council requires match score >= {threshold:.0f}. "
+                f"Topic {b['topic_id']} score={b['score']} is below threshold. "
+                "Ask an admin with Master/user_Master/super_admin role to run override."
+            ),
+        )
+    return {
+        "gate_enabled": True,
+        "threshold": threshold,
+        "override": override,
+        "roles": ident.roles,
+        "verification_status": vstate,
+    }
+
+
+def _enforce_council_caps(ident: Optional[Identity]) -> None:
+    if not ident:
+        return
+    if settings.council_daily_user_cap > 0:
+        used = count_events(op="council_run", company_id=ident.company_id, user_id=ident.user_id)
+        if used >= settings.council_daily_user_cap:
+            raise HTTPException(
+                status_code=429,
+                detail=f"Daily council cap reached for user ({used}/{settings.council_daily_user_cap}).",
+            )
+    if settings.council_daily_company_cap > 0:
+        used = count_events(op="council_run", company_id=ident.company_id)
+        if used >= settings.council_daily_company_cap:
+            raise HTTPException(
+                status_code=429,
+                detail=f"Daily council cap reached for company ({used}/{settings.council_daily_company_cap}).",
+            )
 
 
 _META_MAP = {
@@ -52,6 +143,9 @@ async def run_analysis(req: RunRequest, session: Session = Depends(get_session))
         raise HTTPException(status_code=400, detail="No topic_ids provided")
 
     resume_id, resume_text = get_resume_text(session, req.resume_id)
+    ident = current_identity()
+    policy = _enforce_council_policy(session, req, resume_id)
+    _enforce_council_caps(ident)
     runs = []
 
     for topic_id in req.topic_ids:
@@ -83,10 +177,21 @@ async def run_analysis(req: RunRequest, session: Session = Depends(get_session))
                 if not cached:
                     cached = vault.cache_get(vault.shared_path(topic_id, ident, "council.json"))
                 if cached and cached.get("result"):
-                    runs.append(_from_cache(topic_id, topic, cached))
+                    cached_payload = _from_cache(topic_id, topic, cached)
+                    cached_payload["policy"] = policy
+                    runs.append(cached_payload)
                     continue
 
         result = await agents.analyze_topic(topic, resume_text)
+        if ident:
+            record_event(
+                op="council_run",
+                company_id=ident.company_id,
+                user_id=ident.user_id,
+                topic_id=topic_id,
+                model=result.get("model", ""),
+                meta={"threshold": policy.get("threshold"), "override": policy.get("override", False)},
+            )
         score, rec = agents.extract_score_and_rec(result.get("council", {}))
         heavy_lift = agents.extract_heavy_lift(result.get("agents", {}))
         blob_sha = None
@@ -130,6 +235,7 @@ async def run_analysis(req: RunRequest, session: Session = Depends(get_session))
         session.commit()
         session.refresh(run)
         payload = _serialize(run)
+        payload["policy"] = policy
         if ident:
             payload["cached_at"] = cached_at
             payload["cached"] = False
@@ -250,6 +356,15 @@ async def run_agent(req: AgentRequest, session: Session = Depends(get_session)):
         extra = f"\n\nPEER ASSESSMENTS:\n{req.context}"
     result = await agents.run_single_agent(agent_name, topic_text, resume_text, extra=extra)
     model = await agents.ollama_client.resolve_model()
+    if ident:
+        record_event(
+            op="agent",
+            company_id=ident.company_id,
+            user_id=ident.user_id,
+            topic_id=req.topic_id,
+            model=model,
+            meta={"agent": agent_name},
+        )
     if ident:
         vault.cache_put(
             vault.user_path(req.topic_id, ident, cache_name),
@@ -542,6 +657,14 @@ async def run_brief(req: BriefRequest, session: Session = Depends(get_session)):
 
     async def work():
         result = await agents.bid_brief(topic, resume_text)
+        if ident:
+            record_event(
+                op="bid_brief",
+                company_id=ident.company_id,
+                user_id=ident.user_id,
+                topic_id=req.topic_id,
+                model=result.get("model", ""),
+            )
         if ident:
             vault.cache_put(
                 vault.user_path(req.topic_id, ident, "brief.json"),

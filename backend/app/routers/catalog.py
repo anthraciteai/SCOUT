@@ -40,10 +40,23 @@ def catalog_status(session: Session = Depends(get_session)):
 @router.post("/refresh")
 async def catalog_refresh(
     force: bool = False,
+    skip_existing: bool = False,
     session: Session = Depends(get_session),
 ):
+    """Pull open DSIP topics into the local catalog.
+
+    skip_existing=true (Fresh pull): only insert brand-new topic ids — never
+    overwrite tags/raw/fingerprint for a topic already on disk.
+    """
     try:
-        info = await catalog.refresh_catalog(session, force=force, enrich_limit=0)
+        info = await catalog.refresh_catalog(
+            session,
+            force=force and not skip_existing,
+            enrich_limit=0,
+            skip_existing=skip_existing,
+        )
+        # Enrich only when we may have new/changed rows; still safe after a
+        # fresh pull that added nothing (schedule is a no-op if already running).
         info["enrich_started"] = catalog.schedule_enrich_all()
         info["enrich_running"] = catalog.enrich_running()
     except Exception as e:

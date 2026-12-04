@@ -1,3 +1,4 @@
+import { btn, card, cx, matchBar, pill, row, spinner, spread, textMeta } from "../ui";
 import { useEffect, useState } from "react";
 import { ProposalsApi } from "../api";
 import type { TaskPlan, TaskPlanResponse, TaskPlanTask } from "../api";
@@ -55,7 +56,7 @@ export default function TaskGantt({
     }
   }
 
-  if (loading) return <div className="card spinner">Loading task plan…</div>;
+  if (loading) return <div className={cx(card, spinner)}>Loading task plan…</div>;
   if (!state) return null;
 
   const snap = state.snapshot;
@@ -64,17 +65,17 @@ export default function TaskGantt({
   const staleAgainstDraft = snap ? snap.proposal_sha !== proposalSha : false;
 
   return (
-    <div className="card">
-      <div className="row spread">
+    <div className={card}>
+      <div className={cx(row, spread)}>
         <div>
           <h3 style={{ margin: 0 }}>Technical-approach Gantt</h3>
-          <p className="meta" style={{ margin: "4px 0 0" }}>
+          <p className={textMeta} style={{ margin: "4px 0 0" }}>
             Dyno slices the Functional Requirements + Technical Approach out of
             the draft into bite-sized tasks (1-4 weeks each) with dependencies
             so you can see the execution shape at a glance.
           </p>
         </div>
-        <div className="row" style={{ gap: 8 }}>
+        <div className={row} style={{ gap: 8 }}>
           <button
             onClick={generate}
             disabled={!draftReady || busy}
@@ -108,7 +109,7 @@ export default function TaskGantt({
 
       {snap && plan && (
         <>
-          <div className="meta" style={{ marginTop: 12, fontSize: 12 }}>
+          <div className={textMeta} style={{ marginTop: 12, fontSize: 12 }}>
             Snapshot: {new Date(snap.created_at).toLocaleString()} · from a{" "}
             {snap.proposal_chars.toLocaleString()} char draft
             {staleAgainstDraft && (
@@ -116,7 +117,7 @@ export default function TaskGantt({
                 {" "}
                 ·{" "}
                 <span
-                  className="pill yellow"
+                  className={pill('yellow')}
                   style={{ padding: "1px 8px", fontSize: 11 }}
                 >
                   draft has changed since this plan
@@ -126,7 +127,7 @@ export default function TaskGantt({
           </div>
           {plan.assumptions && (
             <div
-              className="meta"
+              className={textMeta}
               style={{
                 marginTop: 8,
                 padding: "6px 10px",
@@ -142,7 +143,7 @@ export default function TaskGantt({
           <PlanGantt plan={plan} />
           {plan.requirements && plan.requirements.length > 0 && (
             <details style={{ marginTop: 12 }}>
-              <summary className="meta" style={{ cursor: "pointer" }}>
+              <summary className={textMeta} style={{ cursor: "pointer" }}>
                 Functional requirements ({plan.requirements.length})
               </summary>
               <ul style={{ margin: "8px 0 0 20px", fontSize: 13 }}>
@@ -158,7 +159,7 @@ export default function TaskGantt({
       )}
 
       {!snap && draftReady && (
-        <div className="meta" style={{ marginTop: 12 }}>
+        <div className={textMeta} style={{ marginTop: 12 }}>
           No plan yet. Click <strong>Generate task plan</strong> to slice the
           current draft.
         </div>
@@ -171,10 +172,10 @@ function ReadinessBar({ current, min }: { current: number; min: number }) {
   const pct = Math.min(100, Math.round((current / min) * 100));
   return (
     <div style={{ marginTop: 14 }}>
-      <div className="meta" style={{ marginBottom: 4, fontSize: 12 }}>
+      <div className={textMeta} style={{ marginBottom: 4, fontSize: 12 }}>
         Draft readiness: {current.toLocaleString()} / {min.toLocaleString()} chars
       </div>
-      <div className="match-bar" style={{ height: 8 }}>
+      <div className={matchBar} style={{ height: 8 }}>
         <span
           style={{
             width: `${pct}%`,
@@ -182,7 +183,7 @@ function ReadinessBar({ current, min }: { current: number; min: number }) {
           }}
         />
       </div>
-      <div className="meta" style={{ marginTop: 6, fontSize: 12 }}>
+      <div className={textMeta} style={{ marginTop: 6, fontSize: 12 }}>
         Come back once the Technical Approach + Functional Requirements
         sections have real substance — slicing a stub wastes an LLM turn.
       </div>
@@ -224,9 +225,9 @@ function PlanGantt({ plan }: { plan: TaskPlan }) {
         const weekTicks = Array.from({ length: Math.ceil(maxEnd / 4) + 1 }, (_, i) => i * 4);
         return (
           <div key={ph.key} style={{ marginBottom: 18 }}>
-            <div className="row spread" style={{ marginBottom: 6 }}>
+            <div className={cx(row, spread)} style={{ marginBottom: 6 }}>
               <strong style={{ fontSize: 14 }}>{ph.label}</strong>
-              <span className="meta" style={{ fontSize: 12 }}>
+              <span className={textMeta} style={{ fontSize: 12 }}>
                 {tasks.length} task{tasks.length === 1 ? "" : "s"} · ~{maxEnd} weeks
               </span>
             </div>
@@ -244,7 +245,7 @@ function PlanGantt({ plan }: { plan: TaskPlan }) {
                 {weekTicks.map((w) => (
                   <div
                     key={w}
-                    className="meta"
+                    className={textMeta}
                     style={{
                       position: "absolute",
                       left: `${(w / maxEnd) * 100}%`,
@@ -291,10 +292,10 @@ function GanttRow({ task, maxEnd }: { task: TaskPlanTask; maxEnd: number }) {
           }}
           title={task.title}
         >
-          <span className="meta" style={{ marginRight: 4 }}>{task.id}</span>
+          <span className={textMeta} style={{ marginRight: 4 }}>{task.id}</span>
           {task.title}
         </div>
-        <div className="meta" style={{ fontSize: 11 }}>
+        <div className={textMeta} style={{ fontSize: 11 }}>
           {task.owner_role || "—"}
           {task.requirements && task.requirements.length > 0 && (
             <> · {task.requirements.join(", ")}</>
@@ -334,7 +335,7 @@ function GanttRow({ task, maxEnd }: { task: TaskPlanTask; maxEnd: number }) {
         </div>
         {(task.depends_on || []).length > 0 && (
           <div
-            className="meta"
+            className={textMeta}
             style={{
               position: "absolute",
               left: `${leftPct}%`,

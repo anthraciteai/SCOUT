@@ -1,108 +1,121 @@
-import { useState } from "react";
-import { streamWhyMatched } from "../api";
+import { btn, card, cx, pill, row, spread, textMeta } from "../ui";
+import { useEffect, useRef, useState } from "react";
+import { MatchesApi } from "../api";
 
 /**
- * Inline "why did this match?" panel. Streams a short LLM explanation quoting
- * the exact phrases we already stored for this match — turns the opaque score
- * chip into a decision aid without any new tagging pass.
+ * The reason the re-rank (or this open) got back from the model.
+ * Keyword tags stay on the card; this is the sentence a person can read.
  */
-export default function WhyMatched({ topicId, topicCode }: { topicId: string; topicCode?: string }) {
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState("");
+export default function WhyMatched({
+  topicId,
+  topicCode,
+  reason,
+  open,
+  onReason,
+}: {
+  topicId: string;
+  topicCode?: string;
+  reason?: string | null;
+  open: boolean;
+  onReason: (text: string) => void;
+}) {
+  const [text, setText] = useState(reason || "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const onReasonRef = useRef(onReason);
+  onReasonRef.current = onReason;
 
-  async function run() {
-    setText("");
-    setError("");
+  useEffect(() => {
+    setText(reason || "");
+  }, [reason, topicId]);
+
+  useEffect(() => {
+    if (!open || reason) return;
+    let cancel = false;
     setBusy(true);
-    setOpen(true);
+    setError("");
+    MatchesApi.reason(topicId)
+      .then((res) => {
+        if (cancel) return;
+        setText(res.llm_reason);
+        onReasonRef.current(res.llm_reason);
+      })
+      .catch((e: any) => {
+        if (cancel) return;
+        setError(e?.response?.data?.detail || e?.message || "Could not write a reason");
+      })
+      .finally(() => {
+        if (!cancel) setBusy(false);
+      });
+    return () => {
+      cancel = true;
+    };
+  }, [open, topicId, reason]);
+
+  if (!open) return null;
+
+  const { body, verdict } = splitVerdict(text);
+
+  async function regenerate() {
+    setBusy(true);
+    setError("");
     try {
-      await streamWhyMatched(topicId, (chunk) => setText((prev) => prev + chunk));
+      const res = await MatchesApi.reason(topicId, true);
+      setText(res.llm_reason);
+      onReason(res.llm_reason);
     } catch (e: any) {
-      setError(e?.message || "Explanation failed");
+      setError(e?.response?.data?.detail || e?.message || "Could not write a reason");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div style={{ marginTop: 10 }}>
-      {!open && (
-        <button
-          className="ghost small"
-          onClick={run}
-          title="LLM explains why this topic matched — quotes the phrases that hit."
-        >
-          Why did this match?
+    <div
+      className={card}
+      style={{
+        marginTop: 10,
+        background: "var(--panel-2)",
+        borderColor: "#e6c07b",
+        padding: 12,
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className={cx(row, spread)} style={{ marginBottom: 6 }}>
+        <strong style={{ fontSize: 13 }}>Why {topicCode || topicId} matched</strong>
+        <button className={btn({ variant: 'ghost', size: 'sm' })} onClick={regenerate} disabled={busy}>
+          {busy ? "Writing…" : "Rewrite"}
         </button>
-      )}
-      {open && (
+      </div>
+      {error && <div style={{ color: "var(--red)", fontSize: 13 }}>{error}</div>}
+      {busy && !text && <div className={textMeta}>Asking the model why this resume lined up…</div>}
+      {body && (
         <div
-          className="card"
           style={{
-            marginTop: 6,
-            background: "var(--panel-2)",
-            borderColor: "#e6c07b",
-            padding: 12,
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "flex-start",
+            gap: 8,
+            fontSize: 13.5,
+            lineHeight: 1.5,
           }}
         >
-          <div className="row spread" style={{ marginBottom: 6 }}>
-            <strong style={{ fontSize: 13 }}>
-              Why {topicCode || topicId} matched
-            </strong>
-            <div className="row" style={{ gap: 6 }}>
-              <button
-                className="ghost small"
-                disabled={busy || !text}
-                onClick={() => navigator.clipboard.writeText(text)}
-                title="Copy explanation"
-              >
-                Copy
-              </button>
-              <button className="ghost small" onClick={run} disabled={busy}>
-                {busy ? "Thinking…" : "Regenerate"}
-              </button>
-              <button className="ghost small" onClick={() => setOpen(false)} disabled={busy}>
-                Hide
-              </button>
-            </div>
-          </div>
-          {error && <div style={{ color: "var(--red)", fontSize: 13 }}>{error}</div>}
-          <RenderWithBackticks text={text} />
-          {busy && !text && <div className="meta">Reading phrases and reasons…</div>}
+          {verdict && <span className={pill(verdictClass(verdict))}>{verdict}</span>}
+          <span style={{ flex: "1 1 12rem" }}>{body}</span>
         </div>
       )}
     </div>
   );
 }
 
-/** Renders text with `backtick` runs styled as inline chips so the quoted phrases
- * are visually distinct — the whole point of this feature is to see WHAT matched. */
-function RenderWithBackticks({ text }: { text: string }) {
-  if (!text) return null;
-  const parts = text.split(/(`[^`]+`)/g);
-  return (
-    <div style={{ fontSize: 13.5, lineHeight: 1.5, whiteSpace: "pre-wrap" }}>
-      {parts.map((chunk, i) => {
-        if (chunk.startsWith("`") && chunk.endsWith("`") && chunk.length > 2) {
-          return (
-            <span
-              key={i}
-              className="tag"
-              style={{
-                margin: "0 3px",
-                background: "rgba(255,122,26,0.14)",
-                color: "var(--ember)",
-                border: "1px solid rgba(255,122,26,0.4)",
-              }}
-            >
-              {chunk.slice(1, -1)}
-            </span>
-          );
-        }
-        return <span key={i}>{chunk}</span>;
-      })}
-    </div>
-  );
+function splitVerdict(text: string): { body: string; verdict?: string } {
+  const match = text.match(/^(.*)\s+Verdict:\s*(write today|worth a look|stretch)\.?\s*$/is);
+  if (!match) return { body: text };
+  return { body: match[1].trim(), verdict: match[2].toLowerCase() };
+}
+
+function verdictClass(verdict: string) {
+  if (verdict === "write today") return "green";
+  if (verdict === "worth a look") return "yellow";
+  return "muted";
 }

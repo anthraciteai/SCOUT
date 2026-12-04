@@ -1,3 +1,4 @@
+import { btn, card, cx, kv, row, spread, subtitle, textMeta } from "../ui";
 import { useEffect, useState } from "react";
 import { MatchesApi } from "../api";
 import type { RerankOptions, ScanBody } from "../api";
@@ -91,7 +92,7 @@ export default function RerankDialog({
       }}
     >
       <div
-        className="card"
+        className={card}
         style={{
           width: "min(640px, 100%)",
           maxHeight: "90vh",
@@ -100,19 +101,19 @@ export default function RerankDialog({
           boxShadow: "0 40px 80px -20px rgba(255,122,26,0.35)",
         }}
       >
-        <div className="row spread" style={{ alignItems: "baseline" }}>
+        <div className={cx(row, spread)} style={{ alignItems: "baseline" }}>
           <h2 style={{ margin: 0 }}>Re-rank inbox</h2>
-          <button className="ghost small" onClick={onClose} disabled={running}>
+          <button className={btn({ variant: 'ghost', size: 'sm' })} onClick={onClose} disabled={running}>
             close
           </button>
         </div>
-        <p className="meta" style={{ margin: "4px 0 14px" }}>
+        <p className={textMeta} style={{ margin: "4px 0 14px" }}>
           Ranking walks every open SBIR against your chosen matching pack. Takes several
           minutes and refreshes cached scores.
         </p>
 
         {!opts ? (
-          <div className="meta">Loading options…</div>
+          <div className={textMeta}>Loading options…</div>
         ) : (
           <>
             {/* Mode picker cards */}
@@ -153,7 +154,7 @@ export default function RerankDialog({
             {/* Coworker picker only when mode=employee */}
             {mode === "employee" && (
               <div style={{ marginTop: 12 }}>
-                <div className="kv">Rank as</div>
+                <div className={kv}>Rank as</div>
                 <select
                   value={employeeId}
                   onChange={(e) => setEmployeeId(e.target.value)}
@@ -167,7 +168,7 @@ export default function RerankDialog({
                   ))}
                 </select>
                 {chosenEmployee && !chosenEmployee.has_resume && (
-                  <p className="meta" style={{ color: "var(--yellow)", marginTop: 6 }}>
+                  <p className={textMeta} style={{ color: "var(--yellow)", marginTop: 6 }}>
                     Heads up: {chosenEmployee.display_name} has no ME resume attached. The
                     ranker will fall back to their skills tags + company products.
                   </p>
@@ -194,7 +195,7 @@ export default function RerankDialog({
                 <span>
                   Also blend in <strong>{opts.company_id || "company"}</strong> mission +
                   products
-                  <span className="meta" style={{ marginLeft: 6, fontSize: 12 }}>
+                  <span className={textMeta} style={{ marginLeft: 6, fontSize: 12 }}>
                     (default on — turn off to score against personal ME only)
                   </span>
                 </span>
@@ -217,7 +218,7 @@ export default function RerankDialog({
               />
               <span>
                 Force LLM re-extract
-                <span className="meta" style={{ marginLeft: 6, fontSize: 12 }}>
+                <span className={textMeta} style={{ marginLeft: 6, fontSize: 12 }}>
                   (recommended when the source changes; slower but accurate)
                 </span>
               </span>
@@ -236,8 +237,8 @@ export default function RerankDialog({
               <strong>Confirm:</strong> {summary}
             </div>
 
-            <div className="row" style={{ marginTop: 14, justifyContent: "flex-end", gap: 8 }}>
-              <button className="ghost" onClick={onClose} disabled={running}>
+            <div className={row} style={{ marginTop: 14, justifyContent: "flex-end", gap: 8 }}>
+              <button className={btn({ variant: 'ghost' })} onClick={onClose} disabled={running}>
                 Cancel
               </button>
               <button
@@ -301,7 +302,7 @@ function ModeCard({
         />
         <strong style={{ fontSize: 14 }}>{title}</strong>
       </div>
-      <div className="meta" style={{ fontSize: 12, marginTop: 4, paddingLeft: 18 }}>
+      <div className={textMeta} style={{ fontSize: 12, marginTop: 4, paddingLeft: 18 }}>
         {subtitle}
       </div>
     </button>

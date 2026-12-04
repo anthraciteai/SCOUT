@@ -1,7 +1,8 @@
+import { badge, btn, card, cx, stream, tagCls } from "../ui";
 import { useEffect, useRef, useState } from "react";
 import { AnalysisApi, CatalogApi, OrgApi } from "../api";
 import type { AgentResult, HewerResult, Topic, TeamRecommendation } from "../types";
-import { topicMeta } from "../pages/Browse";
+import { topicMeta } from "../lib/topicDisplay";
 import HewerCard, { liftColor } from "./HewerCard";
 import TeamCard from "./TeamCard";
 import FlintCard, { type FlintResult } from "./FlintCard";
@@ -131,7 +132,7 @@ const SCORE_LABELS: Record<string, string> = {
 
 /** Human-friendly result: verdict + a prominent "Why", strengths, then caveats. */
 function SmartResult({ name, data }: { name: string; data: AgentResult }) {
-  if (data?.raw) return <pre className="stream">{String(data.raw)}</pre>;
+  if (data?.raw) return <pre className={stream}>{String(data.raw)}</pre>;
   const d = data as Record<string, unknown>;
 
   const signal = typeof d.signal === "string" ? (d.signal as string).toLowerCase() : "";
@@ -207,29 +208,31 @@ function SmartResult({ name, data }: { name: string; data: AgentResult }) {
   );
 
   return (
-    <div className="agent-why">
+    <div className="flex flex-col gap-2.5">
       {(verdictLabel || riskMeta || scoreChips.length > 0) && (
-        <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <div className="flex flex-wrap items-center gap-2">
           {verdictLabel && (
             <span
-              className="tag"
+              className="inline-block rounded-full border px-2.5 py-[3px] text-[11.5px] font-semibold tracking-[0.01em]"
               style={{
                 background: `${verdictColor}22`,
                 borderColor: verdictColor,
                 color: verdictColor,
-                fontWeight: 600,
               }}
             >
               {verdictLabel}
             </span>
           )}
           {riskMeta && (
-            <span className="tag" style={{ borderColor: riskMeta.color, color: riskMeta.color }}>
+            <span
+              className="inline-block rounded-full border px-2.5 py-[3px] text-[11.5px] font-semibold"
+              style={{ borderColor: riskMeta.color, color: riskMeta.color }}
+            >
               {riskMeta.label}
             </span>
           )}
           {scoreChips.map((c) => (
-            <span key={c} className="meta">
+            <span key={c} className="text-[12.5px] text-muted">
               {c}
             </span>
           ))}
@@ -237,16 +240,18 @@ function SmartResult({ name, data }: { name: string; data: AgentResult }) {
       )}
 
       {why && (
-        <p style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.5 }}>
-          <strong className="meta">Why: </strong>
+        <p className="m-0 text-[14px] leading-relaxed text-ink">
+          <strong className="font-semibold text-muted">Why: </strong>
           {why}
         </p>
       )}
 
       {requirements.length > 0 && (
-        <div style={{ marginTop: 12 }}>
-          <div className="kv">Requirements ↔ {name} (from the SBIR)</div>
-          <div className="req-list">
+        <div className="mt-1">
+          <div className="mb-1.5 text-[11.5px] font-bold uppercase tracking-[0.06em] text-muted">
+            Requirements ↔ {name} (from the SBIR)
+          </div>
+          <div className="mt-1.5 flex flex-col gap-2">
             {requirements.map((r, i) => {
               const status = String(r.status || "").toLowerCase();
               const sm = REQ_STATUS[status] || REQ_STATUS.partial;
@@ -257,19 +262,19 @@ function SmartResult({ name, data }: { name: string; data: AgentResult }) {
                 (typeof r.point === "string" && r.point) ||
                 "";
               return (
-                <div key={i} className="req-row">
+                <div key={i} className="flex items-start gap-2.5">
                   <span
-                    className="req-badge"
+                    className="mt-px w-[58px] shrink-0 rounded-full border px-2 py-0.5 text-center text-[10.5px] font-bold uppercase tracking-[0.03em]"
                     style={{ background: `${sm.color}22`, borderColor: sm.color, color: sm.color }}
                   >
                     {sm.label}
                   </span>
-                  <div className="req-body">
-                    <div className="req-need">{String(need)}</div>
+                  <div className="min-w-0">
+                    <div className="text-[13.5px] leading-snug text-ink">{String(need)}</div>
                     {evidence && (
-                      <div className="req-evi">
+                      <div className="mt-0.5 pl-2 text-[12.5px] italic text-muted">
                         “{evidence}”
-                        {where && <span className="meta"> — {where}</span>}
+                        {where && <span className="not-italic"> — {where}</span>}
                       </div>
                     )}
                   </div>
@@ -281,9 +286,11 @@ function SmartResult({ name, data }: { name: string; data: AgentResult }) {
       )}
 
       {strengths.map((s) => (
-        <div key={s.lbl} style={{ marginTop: 10 }}>
-          <div className="kv">{s.lbl}</div>
-          <ul className="tight">
+        <div key={s.lbl}>
+          <div className="mb-1 text-[11.5px] font-bold uppercase tracking-[0.06em] text-muted">
+            {s.lbl}
+          </div>
+          <ul className="m-0 list-disc space-y-0.5 pl-4 text-[13px] text-ink">
             {s.items.map((x, i) => (
               <li key={i}>{x}</li>
             ))}
@@ -292,21 +299,25 @@ function SmartResult({ name, data }: { name: string; data: AgentResult }) {
       ))}
 
       {prose.map((p) => (
-        <div key={p.lbl} style={{ marginTop: 10 }}>
-          <div className="kv">{p.lbl}</div>
-          <div style={{ fontSize: 13 }}>{p.text}</div>
+        <div key={p.lbl}>
+          <div className="mb-1 text-[11.5px] font-bold uppercase tracking-[0.06em] text-muted">
+            {p.lbl}
+          </div>
+          <div className="text-[13px] leading-relaxed text-ink">{p.text}</div>
         </div>
       ))}
 
       {caveats.length > 0 && (
-        <details style={{ marginTop: 10 }}>
-          <summary className="meta" style={{ cursor: "pointer" }}>
+        <details className="mt-1">
+          <summary className="cursor-pointer text-[12.5px] text-muted">
             Caveats ({caveats.reduce((n, c) => n + c.items.length, 0)})
           </summary>
           {caveats.map((c) => (
-            <div key={c.lbl} style={{ marginTop: 6 }}>
-              <div className="kv">{c.lbl}</div>
-              <ul className="tight">
+            <div key={c.lbl} className="mt-1.5">
+              <div className="mb-1 text-[11.5px] font-bold uppercase tracking-[0.06em] text-muted">
+                {c.lbl}
+              </div>
+              <ul className="m-0 list-disc space-y-0.5 pl-4 text-[13px] text-ink">
                 {c.items.map((x, i) => (
                   <li key={i}>{x}</li>
                 ))}
@@ -317,16 +328,18 @@ function SmartResult({ name, data }: { name: string; data: AgentResult }) {
       )}
 
       {leftover.map(([k, v]) => (
-        <div key={k} style={{ marginTop: 10 }}>
-          <div className="kv">{k.replace(/_/g, " ")}</div>
+        <div key={k}>
+          <div className="mb-1 text-[11.5px] font-bold uppercase tracking-[0.06em] text-muted">
+            {k.replace(/_/g, " ")}
+          </div>
           {Array.isArray(v) ? (
-            <ul className="tight">
+            <ul className="m-0 list-disc space-y-0.5 pl-4 text-[13px] text-ink">
               {asList(v).map((x, i) => (
                 <li key={i}>{x}</li>
               ))}
             </ul>
           ) : (
-            <div style={{ fontSize: 13 }}>
+            <div className="text-[13px] leading-relaxed text-ink">
               {typeof v === "object" ? JSON.stringify(v) : String(v)}
             </div>
           )}
@@ -450,8 +463,11 @@ export default function AgentStepper({
   const running = busy === selected;
   const lift = selected === "Hewer" ? (data as HewerResult)?.heavy_lift : undefined;
 
+  const accent =
+    selected === "Hewer" && lift != null ? liftColor(lift) : COLORS[selected];
+
   return (
-    <div className="card agent-workspace">
+    <div className={cx(card, "w-full")} data-agent-workspace>
       <BidBrief
         topicId={topicId}
         topicsMeta={meta}
@@ -460,71 +476,92 @@ export default function AgentStepper({
 
       <div className="mt-6 mb-1 flex items-center justify-between gap-4 border-t border-hair pt-5">
         <div>
-          <h3 style={{ margin: 0 }}>Or work it voice-by-voice</h3>
-          <div className="meta">
-            Canari, Vein, and Davy each ask whether that product maps to this SBIR. They
-            read the topic and our products.md — not a branch-mission gate.
-          </div>
+          <h3 className="m-0 text-[15px] font-bold text-ink">Or work it voice-by-voice</h3>
+          <p className="mt-1 mb-0 text-[12.5px] leading-relaxed text-muted">
+            Canari, Vein, and Davy each ask whether that product maps to this SBIR. They read the
+            topic and our products.md — not a branch-mission gate.
+          </p>
         </div>
-        <button className="ghost" onClick={runAll} disabled={runningAll || busy != null}>
+        <button className={btn({ variant: 'ghost' })} onClick={runAll} disabled={runningAll || busy != null}>
           {runningAll ? "Running all…" : "Run all in order"}
         </button>
       </div>
 
       {error && (
-        <div className="card" style={{ borderColor: "var(--red)", marginTop: 8 }}>
-          {error}
-        </div>
+        <div className={cx(card, "mt-2 border-red text-ink")}>{error}</div>
       )}
 
-      <div className="agent-workspace-grid">
-        <div className="agent-doc" ref={docRef}>
-          <div className="kv">Document they are parsing</div>
+      <div className="mt-3 grid items-start gap-[18px] grid-cols-1 lg:grid-cols-[minmax(280px,0.6fr)_minmax(460px,1.6fr)]">
+        {/* Source doc rail — sticky on desktop, stacks below voices on mobile */}
+        <div
+          ref={docRef}
+          className="order-2 flex max-h-none flex-col gap-2 overflow-visible pr-1 lg:order-1 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto"
+        >
+          <div className="text-[11.5px] font-bold uppercase tracking-[0.06em] text-muted">
+            Document they are parsing
+          </div>
           {(Object.keys(SLICES) as SliceId[]).map((id) => {
             const cited = spec.reads.includes(id);
             const text = docs[id];
             if (!text && id !== "me" && id !== "scout_tags") return null;
+            const focused = focus === id;
             return (
               <button
                 type="button"
                 key={id}
                 data-slice={id}
-                className={`doc-slice ${cited ? "cited" : ""} ${focus === id ? "focus" : ""}`}
                 onClick={() => scrollSlice(id)}
+                className={[
+                  "block w-full cursor-pointer rounded-xl border px-3.5 py-3 text-left transition-colors duration-150",
+                  "border-hair bg-surface2/50 hover:border-hairstrong hover:bg-surface2",
+                  // Cite/focus: quiet hairline only — no neon wash over the copy
+                  cited ? "border-hairstrong bg-surface2" : "",
+                  focused ? "border-muted ring-1 ring-white/10" : "",
+                ].join(" ")}
               >
-                <div className="row spread">
-                  <strong>{SLICES[id].label}</strong>
-                  <span className="meta">{SLICES[id].source}</span>
+                <div className="flex items-baseline justify-between gap-3">
+                  <strong className="text-[13px] font-semibold text-ink">
+                    {SLICES[id].label}
+                  </strong>
+                  <span className="shrink-0 text-[11px] text-faint">{SLICES[id].source}</span>
                 </div>
                 {id === "products" && headings.length > 0 ? (
-                  <div className="row" style={{ gap: 6, marginTop: 6, flexWrap: "wrap" }}>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {headings.map((h) => (
-                      <span className="tag" key={h}>
+                      <span className={tagCls} key={h}>
                         {h}
                       </span>
                     ))}
                   </div>
                 ) : id === "scout_tags" && scoutPhrases.length > 0 ? (
-                  <div className="row" style={{ gap: 6, marginTop: 6, flexWrap: "wrap" }}>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {scoutPhrases.map((h) => (
-                      <span className="tag" key={h}>
+                      <span className={tagCls} key={h}>
                         {h}
                       </span>
                     ))}
                   </div>
                 ) : (
-                  <p>{text.length > 420 ? `${text.slice(0, 420).trim()}…` : text || "—"}</p>
+                  <p className="mt-1.5 mb-0 text-[13.5px] font-normal leading-[1.55] text-ink">
+                    {text.length > 420 ? `${text.slice(0, 420).trim()}…` : text || "—"}
+                  </p>
                 )}
-                {cited && <div className="slice-cite">{selected} is reading this</div>}
+                {cited && (
+                  <div className="mt-2 text-[11px] font-medium tracking-wide text-muted">
+                    {selected} is reading this
+                  </div>
+                )}
               </button>
             );
           })}
         </div>
 
-        <div>
-          <div className="voice-group" style={{ marginBottom: 10 }}>
-            <div className="voice-group-label">Product voices · does this SBIR map?</div>
-            <div className="voice-row">
+        <div className="order-1 lg:order-2">
+          <div className="mb-2.5 flex flex-col gap-1.5 rounded-2xl border border-hair bg-surface2/40 p-4">
+            <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-muted">
+              Product voices · does this SBIR map?
+            </div>
+            <div className="mt-0.5 flex flex-wrap gap-2">
               {PRODUCT_VOICES.map((name) => (
                 <AgentPill
                   key={name}
@@ -538,8 +575,10 @@ export default function AgentStepper({
                 />
               ))}
             </div>
-            <div className="voice-group-label">Team voices · how would we bid it</div>
-            <div className="voice-row">
+            <div className="mt-3.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-muted">
+              Team voices · how would we bid it
+            </div>
+            <div className="mt-0.5 flex flex-wrap gap-2">
               {TEAM_VOICES.map((name) => (
                 <AgentPill
                   key={name}
@@ -556,11 +595,9 @@ export default function AgentStepper({
           </div>
 
           <div
-            className="card overflow-hidden"
+            className={cx(card, "relative overflow-hidden bg-surface2")}
             style={{
-              background: "var(--surface-2)",
-              borderColor:
-                selected === "Hewer" && lift != null ? liftColor(lift) : COLORS[selected],
+              borderColor: accent,
               boxShadow: `0 0 0 1px ${COLORS[selected]}22, 0 24px 60px -30px ${COLORS[selected]}55`,
             }}
           >
@@ -569,22 +606,25 @@ export default function AgentStepper({
               className="absolute inset-x-0 top-0 h-[3px]"
               style={{ background: COLORS[selected] }}
             />
-            <div className="row spread">
-              <div className="row" style={{ gap: 8, alignItems: "center" }}>
-                <span className="agent-dot" style={{ background: COLORS[selected] }} />
-                <strong>{selected}</strong>
-                <span className="meta">· {ROLES[selected]}</span>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span
+                  className="h-2.5 w-2.5 rounded-full shadow-[0_0_8px_currentColor]"
+                  style={{ background: COLORS[selected], color: COLORS[selected] }}
+                />
+                <strong className="text-[15px] text-ink">{selected}</strong>
+                <span className="text-[12.5px] text-muted">· {ROLES[selected]}</span>
               </div>
-              <div className="row" style={{ gap: 6 }}>
+              <div className="flex gap-1.5">
                 <button
-                  className="ghost small"
+                  className={btn({ variant: 'ghost', size: 'sm' })}
                   onClick={() => setChatOpen(true)}
                   title={`Open a chat with ${selected}`}
                 >
                   Discuss response
                 </button>
                 <button
-                  className="small"
+                  className={btn({ size: 'sm' })}
                   onClick={() => runOne(selected)}
                   disabled={running || runningAll}
                 >
@@ -592,42 +632,49 @@ export default function AgentStepper({
                 </button>
               </div>
             </div>
-            <p className="meta" style={{ margin: "8px 0 0" }}>
-              {spec.because}
-            </p>
+            <p className="mt-2 mb-0 text-[12.5px] leading-relaxed text-muted">{spec.because}</p>
 
-            <div className="kv" style={{ marginTop: 10 }}>
+            <div className="mt-2.5 text-[11.5px] font-bold uppercase tracking-[0.06em] text-muted">
               Reads
             </div>
-            <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
-              {spec.reads.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={`cite-chip ${focus === id ? "on" : ""}`}
-                  onClick={() => scrollSlice(id)}
-                >
-                  {SLICES[id].label}
-                </button>
-              ))}
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {spec.reads.map((id) => {
+                const on = focus === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => scrollSlice(id)}
+                    className={[
+                      "inline-flex cursor-pointer items-center rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition-colors",
+                      on
+                        ? "border-muted bg-white/8 text-ink"
+                        : "border-hair bg-transparent text-muted hover:border-hairstrong hover:text-ink",
+                    ].join(" ")}
+                  >
+                    {SLICES[id].label}
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="kv" style={{ marginTop: 10 }}>
+            <div className="mt-2.5 text-[11.5px] font-bold uppercase tracking-[0.06em] text-muted">
               Can contribute
             </div>
-            <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
               {spec.contributes.map((id) => (
-                <span key={id} className="contrib-chip open" title={CONTRIBUTES[id].hint}>
+                <span
+                  key={id}
+                  title={CONTRIBUTES[id].hint}
+                  className="inline-flex items-center rounded-full border border-hairstrong bg-surface2 px-2.5 py-1 text-[11.5px] font-medium text-muted"
+                >
                   {CONTRIBUTES[id].label}
                 </span>
               ))}
             </div>
 
             {data && (
-              <div
-                className="mt-4 pt-4"
-                style={{ borderTop: "1px solid var(--border)" }}
-              >
+              <div className="mt-4 border-t border-hair pt-4">
                 {renderAgent(selected, data)}
               </div>
             )}

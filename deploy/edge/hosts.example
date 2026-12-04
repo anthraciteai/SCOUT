@@ -1,0 +1,7 @@
+# Route 53 Alias equivalent for the local ALB edge.
+# Append one line to your OS hosts file (admin/sudo):
+#
+#   Windows: C:\Windows\System32\drivers\etc\hosts
+#   macOS / Linux: /etc/hosts
+#
+127.0.0.1 anthracite.local

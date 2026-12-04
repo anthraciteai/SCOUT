@@ -1,3 +1,4 @@
+import { btn, chatDrawer, chatDrawerBody, chatDrawerHead, chatScrim } from "../ui";
 import { useEffect } from "react";
 import AgentChat from "./AgentChat";
 import { COLORS, ROLES, type AgentName } from "./agentWorkspace";
@@ -33,24 +34,27 @@ export default function ChatDrawer({
 
   return (
     <>
-      <div className="chat-drawer-scrim" onClick={onClose} />
+      <div className={chatScrim} onClick={onClose} />
       <aside
-        className="chat-drawer"
+        className={chatDrawer}
         style={{ borderColor: color }}
         role="dialog"
         aria-label={`Chat with ${agent}`}
       >
-        <div className="chat-drawer-head">
-          <div className="row" style={{ gap: 8, alignItems: "center" }}>
-            <span className="agent-dot" style={{ background: color }} />
-            <strong>{agent}</strong>
-            {role && <span className="meta">· {role}</span>}
+        <div className={chatDrawerHead}>
+          <div className="flex items-center gap-2">
+            <span
+              className="h-2.5 w-2.5 rounded-full shadow-[0_0_8px_currentColor]"
+              style={{ background: color, color }}
+            />
+            <strong className="text-ink">{agent}</strong>
+            {role && <span className="text-[12.5px] text-muted">· {role}</span>}
           </div>
-          <button className="ghost small" onClick={onClose} aria-label="Close chat">
+          <button className={btn({ variant: 'ghost', size: 'sm' })} onClick={onClose} aria-label="Close chat">
             ✕
           </button>
         </div>
-        <div className="chat-drawer-body">
+        <div className={chatDrawerBody}>
           {/* key forces a fresh load when switching agents */}
           <AgentChat
             key={`${topicId}:${agent}`}

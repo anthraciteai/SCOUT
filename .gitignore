@@ -17,9 +17,13 @@ backend/data/
 *.sqlite3
 *.db
 
-# Env
+# Env (keep tracked templates: .env.example*)
 .env
+.env.cloud
+.env.hybrid
 *.local
+!.env.example
+!.env.example.*
 
 # Build/test artifacts
 *.log

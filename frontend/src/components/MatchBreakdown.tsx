@@ -1,3 +1,4 @@
+import { card, cx, empty, grow, row, spread, textMeta } from "../ui";
 import { useMemo } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import type { MatchItem } from "../types";
@@ -52,8 +53,8 @@ export function MatchBreakdown({ matches }: { matches: MatchItem[] }) {
   }
 
   return (
-    <div className="card" style={{ marginBottom: 12 }}>
-      <div className="row spread" style={{ alignItems: "center", gap: 20 }}>
+    <div className={card} style={{ marginBottom: 12 }}>
+      <div className={cx(row, spread)} style={{ alignItems: "center", gap: 20 }}>
         <div style={{ width: 180, height: 160, position: "relative", flexShrink: 0 }}>
           <ResponsiveContainer width="100%" height="100%">
             <PieChart>
@@ -97,13 +98,13 @@ export function MatchBreakdown({ matches }: { matches: MatchItem[] }) {
             }}
           >
             <div style={{ fontSize: 28, fontWeight: 700, lineHeight: 1 }}>{total}</div>
-            <div className="meta" style={{ fontSize: 11 }}>
+            <div className={textMeta} style={{ fontSize: 11 }}>
               open topics
             </div>
           </div>
         </div>
 
-        <div className="grow" style={{ minWidth: 0 }}>
+        <div className={grow} style={{ minWidth: 0 }}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 8 }}>
             {BUCKETS.map((b) => {
               const n = counts[b.key];
@@ -134,7 +135,7 @@ export function MatchBreakdown({ matches }: { matches: MatchItem[] }) {
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                       <strong style={{ fontSize: 13 }}>{b.label}</strong>
-                      <span className="meta" style={{ fontSize: 12 }}>
+                      <span className={textMeta} style={{ fontSize: 12 }}>
                         {n} · {pct}%
                       </span>
                     </div>

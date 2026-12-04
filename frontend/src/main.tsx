@@ -5,11 +5,12 @@ import App from "./App";
 import { SelectionProvider } from "./selection";
 import { ToastProvider } from "./toast";
 import { AuthProvider } from "./auth";
+import { routerBasename } from "./lib/basePath";
 import "./index.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <BrowserRouter>
+    <BrowserRouter basename={routerBasename() || undefined}>
       <ToastProvider>
         <AuthProvider>
           <SelectionProvider>

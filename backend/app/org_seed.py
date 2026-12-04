@@ -126,6 +126,7 @@ def seed_org(vault: Vault) -> None:
     emp_txt = f"companies/{COMPANY}/employees.txt"
     already = bool(vault.company_employees(COMPANY) or vault.lines(emp_txt))
     if already:
+        _ensure_company_profile(vault, COMPANY, "verified")
         _maybe_fill_products(vault)
         if not vault.company_employees(COMPANY):
             names = vault.lines(emp_txt) or [p["user_id"] for p in PEOPLE]
@@ -139,6 +140,7 @@ def seed_org(vault: Vault) -> None:
 
     vault.write_text(f"companies/{COMPANY}/mission.txt", MISSION)
     vault.write_text(f"companies/{COMPANY}/products.md", _products_text())
+    _ensure_company_profile(vault, COMPANY, "verified")
     vault.write_text(f"groups/{COMPANY}/capture/members.txt", "ken\njake\nmatt\ndev\n")
     vault.write_text(f"groups/{COMPANY}/capture/sbir.txt", "")
 
@@ -168,3 +170,15 @@ def _maybe_fill_products(vault: Vault) -> None:
         vault.write_text(f"companies/{COMPANY}/products.md", _products_text())
     if not vault.read_text(f"companies/{COMPANY}/mission.txt").strip():
         vault.write_text(f"companies/{COMPANY}/mission.txt", MISSION)
+
+
+def _ensure_company_profile(vault: Vault, company_id: str, status: str) -> None:
+    key = f"companies/{company_id}/profile.json"
+    cur = vault.read_json(key)
+    prof = cur if isinstance(cur, dict) else {}
+    prof.setdefault("company_id", company_id)
+    prof.setdefault("company_name", company_id)
+    prof.setdefault("verification_status", status)
+    if not prof.get("cage_code"):
+        prof["cage_code"] = "TBD00"
+    vault.write_json(key, prof)

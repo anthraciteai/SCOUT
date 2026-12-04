@@ -1,4 +1,4 @@
-import { api, API_BASE } from "./client";
+import { api, API_BASE, streamPost } from "./client";
 import type {
   AgentChatLog,
   AgentMeta,
@@ -29,10 +29,31 @@ export interface SearchParams {
   scope?: TopicScope; // open (default) | openonly | prerelease | all (incl. closed)
   component?: string;
   program?: string;
+  cycle?: string; // solicitation cycleName to scope to
+  release?: string; // release number within the cycle
   technologyAreaIds?: string;
   sortBy?: string;
   size?: number;
   page?: number;
+}
+
+export interface SolicitationOption {
+  cycleName: string;
+  title?: string;
+  number?: string;
+  program?: string;
+  programYear?: number;
+  status?: string;
+  startDate?: number;
+  endDate?: number;
+  prereleaseStartDate?: number;
+  prereleaseEndDate?: number;
+}
+
+export interface ReleaseOption {
+  release: number | string;
+  count: number;
+  statuses: string[];
 }
 
 export const TopicsApi = {
@@ -43,6 +64,18 @@ export const TopicsApi = {
     api.get(`/topics/${id}/questions`).then((r) => r.data),
   reference: (name: string, params?: Record<string, string>) =>
     api.get(`/topics/reference/${name}`, { params }).then((r) => r.data),
+  solicitations: (includeArchived = false) =>
+    api
+      .get<{ solicitations: SolicitationOption[] }>("/topics/solicitations", {
+        params: { include_archived: includeArchived },
+      })
+      .then((r) => r.data.solicitations),
+  releases: (cycle: string) =>
+    api
+      .get<{ cycle: string; releases: ReleaseOption[] }>("/topics/releases", {
+        params: { cycle },
+      })
+      .then((r) => r.data.releases),
   downloadUrl: (id: string, fmt: "PDF" | "DOCX", inline = false) =>
     `${API_BASE}/topics/${id}/download/${fmt}${inline ? "?inline=1" : ""}`,
 };
@@ -95,7 +128,59 @@ export interface TopicFit {
   gaps: string[];
 }
 
+export interface IntelCacheStatus {
+  topic_id: string;
+  storage: string;
+  storage_endpoint?: string | null;
+  model: string;
+  text: { cached: boolean; chars?: number; source?: string; cached_at?: string | number };
+  summary: {
+    cached: boolean;
+    model?: string;
+    cached_at?: string | number;
+    requirements?: number;
+  };
+  fit: {
+    cached: boolean;
+    overall_fit?: number;
+    recommendation?: string;
+    model?: string;
+    scope?: { company_id: string; user_id: string };
+  };
+}
+
+// Global, solicitation-intrinsic agent outputs (shared, generated once, read
+// from cache — no re-prompt). Published/edited via the MASTER UI.
+export interface ObjectivesAgent {
+  summary?: string;
+  objectives?: { title?: string; detail?: string; evidence?: string }[];
+  deliverables?: string[];
+  phase_tasks?: { phase?: string; tasks?: string[] }[];
+  constraints?: string[];
+  keywords?: string[];
+}
+
+export interface ProgramOfficeAgent {
+  sponsor_intent?: string;
+  mission_context?: string;
+  evaluation_criteria?: { criterion?: string; weight?: string; what_they_look_for?: string }[];
+  winning_bid?: string[];
+  red_flags?: string[];
+  questions_to_answer?: string[];
+}
+
+export interface TopicAgents {
+  topic_id: string;
+  agents: { objectives: ObjectivesAgent | null; program_office: ProgramOfficeAgent | null };
+}
+
 export const TopicIntelApi = {
+  /** Vault map: OCR / summary / fit already stored? No model call. */
+  intel: (id: string) =>
+    api.get<IntelCacheStatus>(`/topics/${id}/intel`).then((r) => r.data),
+  // Published global agent outputs (objectives + program office). No model call.
+  agents: (id: string) =>
+    api.get<TopicAgents>(`/topics/${id}/agents`).then((r) => r.data),
   text: (id: string, force = false) =>
     api.get<TopicText>(`/topics/${id}/text`, { params: { force } }).then((r) => r.data),
   summarize: (id: string, force = false) =>
@@ -424,23 +509,7 @@ export async function streamDynomite(
   onChunk: (text: string) => void,
   signal?: AbortSignal
 ): Promise<void> {
-  const resp = await fetch(`${API_BASE}/proposals/${proposalId}/cost/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message }),
-    signal,
-  });
-  if (!resp.ok || !resp.body) {
-    const detail = await resp.text().catch(() => "");
-    throw new Error(detail || `Dynomite failed: ${resp.status}`);
-  }
-  const reader = resp.body.getReader();
-  const decoder = new TextDecoder();
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    onChunk(decoder.decode(value, { stream: true }));
-  }
+  await streamPost(`/proposals/${proposalId}/cost/chat`, { message }, onChunk, signal);
 }
 
 export async function streamPersonaReview(
@@ -449,20 +518,7 @@ export async function streamPersonaReview(
   onChunk: (text: string) => void,
   signal?: AbortSignal
 ): Promise<void> {
-  const resp = await fetch(
-    `${API_BASE}/proposals/${proposalId}/review/${persona}`,
-    { method: "POST", signal }
-  );
-  if (!resp.ok || !resp.body) {
-    throw new Error(`Persona review failed: ${resp.status}`);
-  }
-  const reader = resp.body.getReader();
-  const decoder = new TextDecoder();
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    onChunk(decoder.decode(value, { stream: true }));
-  }
+  await streamPost(`/proposals/${proposalId}/review/${persona}`, undefined, onChunk, signal);
 }
 
 // ---- Debriefs ----
@@ -544,29 +600,16 @@ export const MatchesApi = {
     api.get<JobStatus>("/matches/scan/status").then((r) => r.data),
   rerankOptions: () =>
     api.get<RerankOptions>("/matches/rerank/options").then((r) => r.data),
+  /** Stored LLM why-sentence for a ranked card. Prefer this over any raw fetch. */
+  reason: (topicId: string, force = false) =>
+    api
+      .post<{ topic_id: string; llm_reason: string }>(
+        `/matches/${encodeURIComponent(topicId)}/reason`,
+        null,
+        { params: { force } }
+      )
+      .then((r) => r.data),
 };
-
-export async function streamWhyMatched(
-  topicId: string,
-  onChunk: (text: string) => void,
-  signal?: AbortSignal
-): Promise<void> {
-  const resp = await fetch(`${API_BASE}/matches/${encodeURIComponent(topicId)}/why`, {
-    method: "POST",
-    signal,
-  });
-  if (!resp.ok || !resp.body) {
-    const detail = await resp.text().catch(() => "");
-    throw new Error(detail || `Why-matched failed: ${resp.status}`);
-  }
-  const reader = resp.body.getReader();
-  const decoder = new TextDecoder();
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    onChunk(decoder.decode(value, { stream: true }));
-  }
-}
 
 // ---- Pipeline gantt ----
 export interface GanttReviewCheckpoint {
@@ -625,8 +668,11 @@ export const CatalogApi = {
   signal: () => api.get<MatchingSignal>("/catalog/signal").then((r) => r.data),
   refreshSignal: () => api.post("/catalog/signal/refresh").then((r) => r.data),
   enrichStart: () => api.post("/catalog/enrich/start").then((r) => r.data),
-  refresh: (force = false) =>
-    api.post("/catalog/refresh", {}, { params: { force } }).then((r) => r.data),
+  /** Catalog pull from DSIP. skip_existing=true = Fresh pull (insert-only). */
+  refresh: (force = false, skip_existing = false) =>
+    api
+      .post("/catalog/refresh", {}, { params: { force, skip_existing } })
+      .then((r) => r.data),
   topic: (topic_id: string) =>
     api.get<CatalogTopic>(`/catalog/topics/${topic_id}`).then((r) => r.data),
 };
@@ -637,6 +683,113 @@ export const SystemApi = {
   pull: (name?: string) =>
     api.post("/system/ollama/pull", null, { params: name ? { name } : {} }).then((r) => r.data),
   agents: () => api.get<AgentMeta[]>("/system/agents").then((r) => r.data),
+  policy: () =>
+    api
+      .get<{
+        council_min_score: number;
+        council_gate_enabled: boolean;
+        council_daily_user_cap: number;
+        council_daily_company_cap: number;
+        can_master_override: boolean;
+        roles: string[];
+      }>("/system/policy")
+      .then((r) => r.data),
+};
+
+// ---- MASTER curation (global artifact versioning) ----
+export type CurationKind = "ocr" | "tags" | "summary" | "objectives" | "program_office";
+
+export interface CurationVersion {
+  sha: string;
+  source: "scout" | "human";
+  author: string;
+  note: string;
+  model: string;
+  created_at: string;
+}
+
+export interface CurationKindState {
+  kind: CurationKind;
+  model: string | null;
+  slug?: string | null;
+  published_sha: string | null;
+  draft_sha: string | null;
+  reviewed_sha?: string | null;
+  /** reviewed_sha === published_sha */
+  ok?: boolean;
+  published: Record<string, any> | null;
+  draft: Record<string, any> | null;
+  versions: CurationVersion[];
+  /** False = empty or migrate-only seed (not a real run) — UI must not select it. */
+  available?: boolean;
+  is_manual?: boolean;
+  /** Flat live key TopicDetail reads (response.json / tags.json / …). */
+  live?: Record<string, any> | null;
+  live_key?: string;
+  /** Every model namespace for this kind (examine / compare). */
+  models?: CurationKindState[];
+  active_model?: string | null;
+}
+
+export interface CurationTopicState {
+  topic_id: string;
+  kinds: Record<CurationKind, CurationKindState>;
+}
+
+export interface CurationListItem {
+  topic_id: string;
+  topic_code?: string;
+  title?: string;
+  topic_status?: string;
+  has_draft: boolean;
+  edited: boolean;
+  updated_at: string;
+  kinds: Record<
+    string,
+    { versions: number; draft: boolean; edited: boolean; published: boolean; model_count?: number }
+  >;
+}
+
+export const MasterApi = {
+  list: () => api.get<{ model: string; topics: CurationListItem[] }>("/curation/topics").then((r) => r.data),
+  get: (id: string) => api.get<CurationTopicState>(`/curation/topics/${id}`).then((r) => r.data),
+  generate: (id: string, kind: CurationKind, feedback = "", model?: string) =>
+    api
+      .post<CurationKindState>(`/curation/topics/${id}/${kind}/generate`, null, {
+        params: { feedback, ...(model ? { model } : {}) },
+      })
+      .then((r) => r.data),
+  saveDraft: (id: string, kind: CurationKind, payload: Record<string, any>, note = "", model?: string) =>
+    api
+      .put<CurationKindState>(`/curation/topics/${id}/${kind}`, payload, {
+        params: { note, ...(model ? { model } : {}) },
+      })
+      .then((r) => r.data),
+  publish: (id: string, kind: CurationKind, sha?: string, model?: string) =>
+    api
+      .post<CurationKindState>(`/curation/topics/${id}/${kind}/publish`, null, {
+        params: { ...(sha ? { sha } : {}), ...(model ? { model } : {}) },
+      })
+      .then((r) => r.data),
+  revert: (id: string, kind: CurationKind, sha: string, model?: string) =>
+    api
+      .post<CurationKindState>(`/curation/topics/${id}/${kind}/revert`, null, {
+        params: { sha, ...(model ? { model } : {}) },
+      })
+      .then((r) => r.data),
+  discard: (id: string, kind: CurationKind, model?: string) =>
+    api
+      .post<CurationKindState>(`/curation/topics/${id}/${kind}/discard`, null, {
+        params: model ? { model } : {},
+      })
+      .then((r) => r.data),
+  /** Certify this model namespace OK — does not change live. */
+  markOk: (id: string, kind: CurationKind, model?: string, sha?: string) =>
+    api
+      .post<CurationKindState>(`/curation/topics/${id}/${kind}/ok`, null, {
+        params: { ...(model ? { model } : {}), ...(sha ? { sha } : {}) },
+      })
+      .then((r) => r.data),
 };
 
 export interface AuthTokenResponse {
@@ -645,6 +798,25 @@ export interface AuthTokenResponse {
   id_token?: string | null;
   expires_in?: number | null;
   user: ScoutUser;
+}
+
+export interface RegisterBody {
+  username: string;
+  company_id: string;
+  company_name?: string;
+  display_name?: string;
+  password?: string;
+  cage_code: string;
+}
+
+export interface RegisterResponse {
+  ok: boolean;
+  registered: boolean;
+  manual_verification_required: boolean;
+  verification_status?: string;
+  next?: string;
+  token?: string;
+  user?: ScoutUser;
 }
 
 export const AuthApi = {
@@ -657,6 +829,8 @@ export const AuthApi = {
   refresh: (refresh_token: string) =>
     api.post<AuthTokenResponse>("/auth/refresh", { refresh_token }).then((r) => r.data),
   me: () => api.get<ScoutUser>("/auth/me").then((r) => r.data),
+  register: (body: RegisterBody) =>
+    api.post<RegisterResponse>("/auth/register", body).then((r) => r.data),
 };
 
 export interface ProductProfile {
@@ -748,28 +922,13 @@ export const OrgApi = {
   ) => api.post(`/org/sbir/${topic_id}/collab/promote`, body).then((r) => r.data),
 };
 
-// ---- Streaming helper (for live proposal feedback) ----
+// ---- Streaming helpers (token streams via client.streamPost) ----
 export async function streamProposalFeedback(
   body: { content: string; topic_id?: string; focus?: string },
   onChunk: (text: string) => void,
   signal?: AbortSignal
 ): Promise<void> {
-  const resp = await fetch(`${API_BASE}/proposals/feedback-live`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal,
-  });
-  if (!resp.ok || !resp.body) {
-    throw new Error(`Feedback failed: ${resp.status}`);
-  }
-  const reader = resp.body.getReader();
-  const decoder = new TextDecoder();
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    onChunk(decoder.decode(value, { stream: true }));
-  }
+  await streamPost("/proposals/feedback-live", body, onChunk, signal);
 }
 
 export async function streamSavedFeedback(
@@ -777,18 +936,5 @@ export async function streamSavedFeedback(
   onChunk: (text: string) => void,
   signal?: AbortSignal
 ): Promise<void> {
-  const resp = await fetch(`${API_BASE}/proposals/${proposalId}/feedback`, {
-    method: "POST",
-    signal,
-  });
-  if (!resp.ok || !resp.body) {
-    throw new Error(`Feedback failed: ${resp.status}`);
-  }
-  const reader = resp.body.getReader();
-  const decoder = new TextDecoder();
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    onChunk(decoder.decode(value, { stream: true }));
-  }
+  await streamPost(`/proposals/${proposalId}/feedback`, undefined, onChunk, signal);
 }

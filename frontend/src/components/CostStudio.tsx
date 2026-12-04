@@ -1,3 +1,4 @@
+import { btn, card, content, cx, grow, row, spinner, spread, textMeta } from "../ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ProposalsApi,
@@ -129,18 +130,18 @@ export default function CostStudio({
     setState(next);
   }
 
-  if (loading) return <div className="card spinner">Loading cost studio…</div>;
+  if (loading) return <div className={cx(card, spinner)}>Loading cost studio…</div>;
   if (!state) return null;
 
   return (
-    <div className="card">
-      <div className="row spread">
+    <div className={card}>
+      <div className={cx(row, spread)}>
         <div>
           <h3 style={{ margin: 0 }}>
             Cost studio — <span style={{ color: "var(--ember)" }}>Dynomite</span> ×{" "}
             <span style={{ color: "#8a7bff" }}>Budget Man</span>
           </h3>
-          <p className="meta" style={{ margin: "4px 0 0" }}>
+          <p className={textMeta} style={{ margin: "4px 0 0" }}>
             Dynomite is the shop foreman — he chats you through every BOM line.
             Budget Man is the finance guy — he rolls it up with fringe / OH /
             G&amp;A / fee and yells if it's over the phase cap. Proposal:{" "}
@@ -177,7 +178,7 @@ export default function CostStudio({
             }}
           >
             {state.chat.length === 0 && !liveTurn && (
-              <div className="meta">
+              <div className={textMeta}>
                 Say hi to Dynomite. Something like:
                 <br />
                 <em>
@@ -194,12 +195,12 @@ export default function CostStudio({
               <ChatBubble role="assistant" content={liveTurn} />
             )}
             {streaming && !liveTurn && (
-              <div className="meta">Dynomite is thinking…</div>
+              <div className={textMeta}>Dynomite is thinking…</div>
             )}
           </div>
-          <div className="row" style={{ marginTop: 8 }}>
+          <div className={row} style={{ marginTop: 8 }}>
             <textarea
-              className="grow"
+              className={grow}
               rows={2}
               value={msg}
               onChange={(e) => setMsg(e.target.value)}
@@ -210,7 +211,7 @@ export default function CostStudio({
               disabled={streaming}
             />
             {streaming ? (
-              <button className="danger" onClick={stop}>
+              <button className={btn({ variant: 'danger' })} onClick={stop}>
                 Stop
               </button>
             ) : (
@@ -219,12 +220,12 @@ export default function CostStudio({
               </button>
             )}
           </div>
-          <div className="row spread" style={{ marginTop: 4 }}>
-            <span className="meta" style={{ fontSize: 11 }}>
+          <div className={cx(row, spread)} style={{ marginTop: 4 }}>
+            <span className={textMeta} style={{ fontSize: 11 }}>
               ⌘/Ctrl + Enter to send.
             </span>
             <button
-              className="ghost small"
+              className={btn({ variant: 'ghost', size: 'sm' })}
               onClick={clearChat}
               disabled={state.chat.length === 0}
             >
@@ -245,17 +246,17 @@ export default function CostStudio({
 
       {/* --- Rates + Budget Man rollup ------------------------------------ */}
       <div style={{ marginTop: 12, borderTop: "1px solid var(--panel-2)", paddingTop: 12 }}>
-        <div className="row spread">
-          <div className="row" style={{ gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+        <div className={cx(row, spread)}>
+          <div className={row} style={{ gap: 10, alignItems: "center", flexWrap: "wrap" }}>
             <button onClick={runRollup} disabled={rollupBusy || state.bom.length === 0}>
               {rollupBusy ? "Budget Man is adding…" : "Ask Budget Man to roll it up"}
             </button>
-            <span className="meta" style={{ fontSize: 12 }}>
+            <span className={textMeta} style={{ fontSize: 12 }}>
               Cap: <strong>${(state.phase_cap || 0).toLocaleString()}</strong>{" "}
               ({state.phase_label})
             </span>
             <button
-              className="ghost small"
+              className={btn({ variant: 'ghost', size: 'sm' })}
               onClick={() => setShowAdvanced((v) => !v)}
             >
               {showAdvanced ? "hide rates" : "edit rates"}
@@ -268,7 +269,7 @@ export default function CostStudio({
 
         {showAdvanced && (
           <div
-            className="row"
+            className={row}
             style={{
               gap: 12,
               marginTop: 8,
@@ -297,7 +298,7 @@ export default function CostStudio({
               onCommit={(v) => updateRate("fee_pct", v)}
               max={7}
             />
-            <span className="meta" style={{ fontSize: 11 }}>
+            <span className={textMeta} style={{ fontSize: 11 }}>
               DoD SBIR fee is clamped at 7%.
             </span>
           </div>
@@ -350,7 +351,7 @@ function ChatBubble({
         }}
       >
         <div
-          className="meta"
+          className={textMeta}
           style={{ fontSize: 10.5, marginBottom: 2, textTransform: "uppercase" }}
         >
           {isMe ? "You" : "Dynomite"}
@@ -411,9 +412,9 @@ function BomTable({
 
   return (
     <div>
-      <div className="row spread" style={{ marginBottom: 6 }}>
+      <div className={cx(row, spread)} style={{ marginBottom: 6 }}>
         <strong style={{ fontSize: 13 }}>BOM ({local.length})</strong>
-        <span className="meta" style={{ fontSize: 12 }}>
+        <span className={textMeta} style={{ fontSize: 12 }}>
           Direct subtotal <strong>${total.toLocaleString()}</strong>
         </span>
       </div>
@@ -426,7 +427,7 @@ function BomTable({
         }}
       >
         {local.length === 0 && (
-          <div className="meta" style={{ padding: 12 }}>
+          <div className={textMeta} style={{ padding: 12 }}>
             No lines yet. Chat with Dynomite or add one manually.
           </div>
         )}
@@ -500,7 +501,7 @@ function BomTable({
               title="unit cost ($)"
             />
             <button
-              className="ghost small danger"
+              className={btn({ variant: 'danger', size: 'sm' })}
               onClick={() => removeLine(i)}
               disabled={disabled}
               title="remove"
@@ -509,7 +510,7 @@ function BomTable({
             </button>
             {ln.notes && (
               <div
-                className="meta"
+                className={textMeta}
                 style={{
                   gridColumn: "2 / -1",
                   fontSize: 11,
@@ -525,7 +526,7 @@ function BomTable({
         ))}
       </div>
       <button
-        className="ghost small"
+        className={btn({ variant: 'ghost', size: 'sm' })}
         onClick={addBlank}
         disabled={disabled}
         style={{ marginTop: 6 }}
@@ -576,7 +577,7 @@ function RateInput({
   const [v, setV] = useState<string>(String(value));
   useEffect(() => setV(String(value)), [value]);
   return (
-    <label className="meta" style={{ fontSize: 12 }}>
+    <label className={textMeta} style={{ fontSize: 12 }}>
       {label}{" "}
       <input
         type="number"
@@ -618,7 +619,7 @@ function RollupBadge({
         ${Math.round(rollup.total).toLocaleString()}
       </div>
       {cap != null && (
-        <div className="meta" style={{ fontSize: 11 }}>
+        <div className={textMeta} style={{ fontSize: 11 }}>
           {over ? "over" : "under"} cap by $
           {Math.abs(Math.round(rollup.headroom || 0)).toLocaleString()}
         </div>
@@ -645,7 +646,7 @@ function RollupCard({
   const over = cap != null && rollup.total > cap;
   return (
     <div
-      className="card"
+      className={card}
       style={{
         marginTop: 10,
         borderColor: over ? "var(--red)" : "var(--panel-2)",

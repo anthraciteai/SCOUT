@@ -1,45 +1,64 @@
 # Pages
 
-Every screen in the UI, in the order they appear in the sidebar. Routes are defined in
-`frontend/src/App.tsx`; each page is a file in `frontend/src/pages/`.
+Every screen in the UI. Routes are defined in `frontend/src/App.tsx`; each page is a file in
+`frontend/src/pages/`. Profile and Settings are reached from the AppHeader (also still
+routed); Company stays under Setup in the sidebar.
 
-The sidebar groups them into **Find**, **Pursue**, and **Setup**.
+The shell is a **collapsible sidebar** (Find / Pursue / Setup; one toggle in the AppHeader)
+plus a top **AppHeader** (Fresh pull, Profile, Settings, user menu). `/browse` redirects to `/`.
 
 ---
 
 ## Find
 
-### Inbox — `/` · `pages/Inbox.tsx`
-The home screen. "Drop your resume. Qualified work comes to you." Extracts search terms from
-your resume, queries open/pre-release DSIP topics, and **ranks them by overlap** (cheap, no
-Council). Shows the match breakdown, an **Opportunity map** scatter (match vs Council fit, gold
-ring = you already scored a fit), and per-topic cards that link into the Workspace.
-- Calls: `MatchesApi` (scan/inbox), `ResumeApi`, `AnalysisApi` (any existing Council runs),
-  `TrackerApi`, `TopicIntelApi.fitStatus`, `CatalogApi`.
+### Topics — `/` · `pages/Topics.tsx`
+Merged home screen (formerly Inbox + Browse). **One unified table**, no tabs. The list is a
+**live DSIP query** driven by the filters; cached ranking scores (badge, `score`, phrases,
+`llm_reason`) overlay by `topic_id`. Rows are a table (Score / Topic / Program / Status / Due /
+actions) with pagination underneath; a row's `▼` expands to phrases, `WhyMatched`, and
+Flint / Council / workspace actions. A collapsible **Your ranking overview** holds the match
+breakdown + Opportunity map.
 
-### Browse — `/browse` · `pages/Browse.tsx`
-Catalog search for when you already know what you're looking for. Strong matches come from the
-last resume ranking and stay cached. Topic cards link to the detail/workspace views.
-- Calls: `CatalogApi`, `TopicsApi`.
+- **Quick bar**: Sort = Best match (floats ranked topics up) | Newest (`topicStartDate,desc`) |
+  Closing soon (`topicEndDate,asc`); Score = Any | 20+ | Strong 35+ (sets `minScore`).
+- **Filters** (`SbirFilterBar` + `lib/sbirFilter.ts`): minimal row = keyword, release status,
+  solicitation, release; **More filters** = program, min match score, opens after/before, due
+  after/before. Keyword/status/solicitation/release/program hit the server; score + dates are
+  client-side over the current page.
+- **Solicitation / Release options are live from DSIP** (`TopicsApi.solicitations` /
+  `TopicsApi.releases`) so every real release shows — including pre-release / not-yet-open ones
+  (e.g. release 3) that no cached match covers.
+- Re-rank + Deep-score sit in the page header; **Fresh pull** is in the AppHeader.
+- Calls: `TopicsApi` (search / solicitations / releases), `MatchesApi`, `ResumeApi`,
+  `AnalysisApi`, `TrackerApi`, `TopicIntelApi.fitStatus`. Details: [`matching.md`](matching.md).
+- `/browse` redirects here.
 
 ### Topic detail — `/topic/:id` · `pages/TopicDetail.tsx`
-Read-only view of a single DSIP solicitation: full details, Q&A, and the official PDF/DOCX
-download links. (The *working* view of a topic is the Workspace.)
-- Calls: `TopicsApi.get` / `questions` / `downloadUrl`.
+Single-topic page, top to bottom: **identity header** (code · status · component/program + key
+dates, PDF/DOCX downloads) → slim **bid status bar** (track / stage / outcome / notes) → the
+**decision workspace** (`AgentStepper`, which leads with the `BidBrief` hero then the
+voice-by-voice drill-down) → optional **Full council** block → **Source material** card with
+tabs (Topic text / PDF / Q&A) so the heavy PDF iframe only mounts when selected.
+- Header is hydrated from `CatalogApi.topic(id)` when there's no nav-state summary (precedence:
+  nav state > DSIP `/details` body > catalog row), so direct links render a real title/dates
+  instead of "(untitled)".
+- Calls: `TopicsApi.detail` / `questions` / `downloadUrl`, `CatalogApi.topic`, `AnalysisApi.*`,
+  `TrackerApi.*`, `ProposalsApi.create`.
 
 ---
 
 ## Pursue
 
 ### Workspace — `/work/:id` · `pages/Workspace.tsx`
-The single-topic command center. Tabs:
+The single-topic command center. Tabs (opens on **PDF**):
+- **PDF** — official solicitation embedded inline (same iframe as Classic view), plus PDF/DOCX downloads.
 - **Summary** — LLM summary of the solicitation (problem, objective, phases, requirements).
 - **Reader** — the raw OCR text with requirements color-linked to the sentences they came from
   (hover either side to highlight; see [`topic-intelligence.md`](topic-intelligence.md)).
 - **Fit** — requirement-by-requirement scoring against *your* profile (meets/partial/gap +
   GO/NO-GO). Private to you; cached so re-opening costs no tokens.
 - **Write** — save a draft into the group's shared `proposal.md`.
-- **Source** — the raw text and PDF/DOCX links.
+- **Source** — OCR text dump.
 - Vanity URL `/work/:id/ME/:userId` renders the same page (fit identity still comes from the
   server-side token, never the URL).
 - Calls: `TopicIntelApi` (text/summary/fit), `OrgApi` (shared proposal), `AnalysisApi`.

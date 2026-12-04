@@ -1,7 +1,8 @@
 """Cheap SCOUT ranker: extract a profile, search DSIP, score keyword overlap.
 
-No council agents run here. The LLM is used at most once, to turn a resume into
-search queries + keywords. If Ollama is down, a stopword fallback still scans.
+No council agents run here. The LLM turns a resume into search queries, then
+writes a short reason for the topics that actually score. If Ollama is down, a
+stopword fallback still scans and the keyword tags remain.
 """
 from __future__ import annotations
 
@@ -142,7 +143,11 @@ async def extract_profile(resume_text: str) -> dict[str, Any]:
             "_source": "llm",
         }
         try:
-            vec = await ollama_client.embed(catalog.embed_text(profile["phrases"], profile["summary"]))
+            # Embed the full resume/company text so it compares like-for-like
+            # against the full-solicitation topic embeddings.
+            body = (text or "").strip()
+            embed_src = body[:6000] if len(body) >= 200 else catalog.embed_text(profile["phrases"], profile["summary"])
+            vec = await ollama_client.embed(embed_src)
             if vec:
                 profile["_embedding"] = vec
         except Exception:
@@ -456,11 +461,13 @@ def score_topic(topic: dict[str, Any], profile: dict[str, Any]) -> tuple[float, 
 def _cos_signal(cos: float) -> float:
     """Stretch the meaningful band of embedding cosine into 0..1.
 
-    nomic-embed-text parks even unrelated topic/profile pairs around 0.42 and
-    tops out near ~0.80 for a genuinely on-point match, so raw cosine*100 badly
-    understates real fit (and compresses everything into a narrow mid band).
-    Map [0.42, 0.80] -> [0, 1], clamped."""
-    lo, hi = 0.42, 0.80
+    We embed the *full* solicitation text against the full resume/company text
+    (nomic-embed-text). On that full-text basis the floor for unrelated pairs
+    sits around ~0.55 and a genuinely on-point match tops out near ~0.80, so raw
+    cosine badly understates real fit. Empirical band over the open window:
+    min ~0.55, median ~0.69, max ~0.81. Map [0.55, 0.80] -> [0, 1], clamped.
+    (Phrase-bag embeddings used to floor near 0.42; full text raised that.)"""
+    lo, hi = 0.55, 0.80
     return max(0.0, min(1.0, (cos - lo) / (hi - lo)))
 
 
@@ -565,6 +572,155 @@ async def gather_candidates(queries: list[str], size_per: int = 25) -> dict[str,
     return found
 
 
+# Topics below this barely overlap the resume. Don't spend a GPU slot on them.
+REASON_MIN_SCORE = 8.0
+# One model at a time on a 12 GB card. Cap the reason pass so re-rank stays minutes.
+REASON_LIMIT = 8
+_VERDICTS = ("write today", "worth a look", "stretch")
+
+REASON_SYSTEM = (
+    "You explain why a DoD SBIR/STTR topic matched this applicant. "
+    "Use only the profile and the overlap listed. Do not invent experience they do not have. "
+    "If the topic is really about something else, say that stretch plainly. "
+    "Write 2-3 sentences a capture lead could say out loud. "
+    "End with one line, exactly one of: "
+    "Verdict: write today    Verdict: worth a look    Verdict: stretch."
+)
+
+
+def topics_for_reasons(scored: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The rows that look like matches: highest scores, above the noise floor."""
+    ranked = sorted(scored, key=lambda x: -float(x.get("score") or 0))
+    out: list[dict[str, Any]] = []
+    for item in ranked:
+        if float(item.get("score") or 0) < REASON_MIN_SCORE:
+            break
+        out.append(item)
+        if len(out) >= REASON_LIMIT:
+            break
+    return out
+
+
+def _strip_fence(text: str) -> str:
+    text = text.strip()
+    if not text.startswith("```"):
+        return text
+    text = text.strip("`").strip()
+    if "\n" in text:
+        text = text.split("\n", 1)[1]
+    if text.endswith("```"):
+        text = text[: text.rfind("```")].strip()
+    return text.strip()
+
+
+def parse_match_reason(text: str) -> str:
+    """Pull a usable reason out of model JSON or plain sentences.
+
+    Empty string means the model did not actually answer.
+    """
+    text = _strip_fence(text or "")
+    if not text:
+        return ""
+    if "{" in text:
+        parsed = _parse_reason_json(text)
+        if parsed:
+            return parsed
+    if len(text) < 40:
+        return ""
+    return text
+
+
+def _parse_reason_json(text: str) -> str:
+    data: Any = None
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        start, end = text.find("{"), text.rfind("}")
+        if start == -1 or end <= start:
+            return ""
+        try:
+            data = json.loads(text[start : end + 1])
+        except json.JSONDecodeError:
+            return ""
+    if not isinstance(data, dict):
+        return ""
+    reason = ""
+    for key in ("reason", "match_reason", "explanation", "why"):
+        candidate = str(data.get(key) or "").strip()
+        if len(candidate) >= 40:
+            reason = candidate
+            break
+    if len(reason) < 40:
+        return ""
+    verdict = str(data.get("verdict") or "").lower().replace("verdict:", "").strip().rstrip(".")
+    if verdict not in _VERDICTS:
+        tail = text[text.rfind("}") + 1 :].lower()
+        verdict = next((name for name in _VERDICTS if name in tail), "")
+    if verdict in _VERDICTS and "verdict:" not in reason.lower():
+        return f"{reason} Verdict: {verdict}."
+    return reason
+
+
+def _reason_prompt(item: dict[str, Any], profile: dict[str, Any]) -> str:
+    topic = item.get("topic") if isinstance(item.get("topic"), dict) else {}
+    title = topic.get("topicTitle") or topic.get("title") or item.get("topic_id") or ""
+    code = topic.get("topicCode") or topic.get("finalTopicCode") or ""
+    _, blob = _topic_blob(topic)
+    objective = blob[:900]
+    terms = _uniq(
+        list(profile.get("phrases") or [])
+        + list(profile.get("keywords") or [])
+        + list(profile.get("skills") or [])
+        + list(profile.get("domains") or []),
+        16,
+    )
+    summary = str(profile.get("summary") or "")[:500]
+    reasons = [str(r) for r in (item.get("reasons") or [])][:8]
+    phrases = [str(p) for p in (item.get("phrases") or [])][:8]
+    return (
+        f"TOPIC: {code} — {title}\n"
+        f"SCORE: {item.get('score')}\n"
+        f"KEYWORD HITS: {reasons}\n"
+        f"TOPIC PHRASES: {phrases}\n"
+        f"APPLICANT SUMMARY: {summary or '(none)'}\n"
+        f"APPLICANT TERMS: {terms}\n"
+        f"TOPIC TEXT:\n{objective}\n\n"
+        "Say why this matched, in the JSON shape you were given."
+    )
+
+
+async def explain_match_reason(
+    item: dict[str, Any], profile: dict[str, Any]
+) -> str:
+    """One short LLM reason. Empty string if the model returns nothing usable."""
+    out = await ollama_client.chat_final(
+        REASON_SYSTEM,
+        _reason_prompt(item, profile),
+        temperature=0.2,
+        think=False,
+        num_predict=1600,
+    )
+    return parse_match_reason(out)
+
+
+async def write_match_reasons(
+    scored: list[dict[str, Any]], profile: dict[str, Any]
+) -> None:
+    """Fill llm_reason on the topics that seem to match. Leaves the rest alone."""
+    from . import jobs  # local import avoids a cycle
+
+    targets = topics_for_reasons(scored)
+    total = len(targets)
+    for i, item in enumerate(targets):
+        jobs.progress(f"Writing why match {i + 1} of {total} fits…", 72 + int(18 * i / max(total, 1)))
+        try:
+            reason = await explain_match_reason(item, profile)
+        except Exception:
+            reason = ""
+        if reason:
+            item["llm_reason"] = reason
+
+
 def persist_scan(
     session: Session,
     resume: Resume,
@@ -590,6 +746,7 @@ def persist_scan(
             topic_status=topic.get("topicStatus"),
             score=item["score"],
             reasons_json=json.dumps(item["reasons"]),
+            llm_reason=item.get("llm_reason") or None,
             queries_json=json.dumps(item["queries"]),
             tags_json=json.dumps(item.get("phrases") or []),
             raw_json=json.dumps(topic),
@@ -637,6 +794,7 @@ def serialize_match(row: OpportunityMatch) -> dict[str, Any]:
         "topic_status": row.topic_status,
         "score": row.score,
         "reasons": reasons,
+        "llm_reason": row.llm_reason or None,
         "queries": queries,
         "phrases": phrases if isinstance(phrases, list) else [],
         "topic": raw,
@@ -756,6 +914,9 @@ async def run_scan(
     scored.sort(key=lambda x: (-x["score"], str(x.get("topic_code") or "")))
     # Anyone can bid anything — rank high to low, do not hide the long tail.
     kept = scored
+    # Keyword tags stay on every row. The model writes a reason only for the
+    # ones that clear the noise floor, so a re-rank does not queue 80 calls.
+    await write_match_reasons(kept, profile)
 
     scan = persist_scan(session, resume, profile, kept, model)
     catalog_info["enrich_started"] = catalog.schedule_enrich_all()

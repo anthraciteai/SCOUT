@@ -143,6 +143,8 @@ class OpportunityMatch(SQLModel, table=True):
     topic_status: Optional[str] = None
     score: float = 0.0  # 0-100 keyword overlap
     reasons_json: str = "[]"
+    # Plain-English why, written by the LLM during re-rank (or the first open).
+    llm_reason: Optional[str] = None
     queries_json: str = "[]"  # which profile queries retrieved this
     tags_json: str = "[]"
     raw_json: Optional[str] = None

@@ -1,3 +1,4 @@
+import { card, cx, row, spread, textMeta } from "../ui";
 import { useMemo } from "react";
 import {
   Bar,
@@ -59,8 +60,8 @@ export default function ProposalStatusChart({
 
   if (!total) {
     return (
-      <div className="card" style={{ marginBottom: 12 }}>
-        <div className="meta">
+      <div className={card} style={{ marginBottom: 12 }}>
+        <div className={textMeta}>
           No proposals yet. Draft one on the right, then run Technical / Military / Researcher
           reviews — every run is snapshotted so you can compare.
         </div>
@@ -69,10 +70,10 @@ export default function ProposalStatusChart({
   }
 
   return (
-    <div className="card" style={{ marginBottom: 12 }}>
-      <div className="row spread" style={{ alignItems: "baseline", marginBottom: 6 }}>
+    <div className={card} style={{ marginBottom: 12 }}>
+      <div className={cx(row, spread)} style={{ alignItems: "baseline", marginBottom: 6 }}>
         <h3 style={{ margin: 0 }}>Proposals at a glance</h3>
-        <span className="meta">
+        <span className={textMeta}>
           {total} proposals · {reviewedTotal} have persona reviews
         </span>
       </div>

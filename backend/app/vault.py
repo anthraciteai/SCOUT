@@ -73,11 +73,8 @@ class Vault:
         self.root = root or settings.vault_dir
         os.makedirs(self.root, exist_ok=True)
         self._s3 = None
-        if settings.storage_endpoint:
-            try:
-                self._s3 = _S3()
-            except Exception:
-                self._s3 = None
+        if settings.storage_backend_name == "s3":
+            self._s3 = _S3()
 
     def _disk(self, key: str) -> str:
         return os.path.join(self.root, key.replace("/", os.sep))
@@ -163,15 +160,72 @@ class Vault:
             self.write_text(key, "\n".join(rows) + "\n")
 
     def list_prefix(self, prefix: str) -> list[str]:
-        base = self._disk(prefix.rstrip("/"))
-        out: list[str] = []
+        """List object keys under prefix (disk cache ∪ S3 when configured)."""
+        pref = prefix.rstrip("/")
+        out: set[str] = set()
+        base = self._disk(pref)
         if os.path.isdir(base):
             for dirpath, _, files in os.walk(base):
                 for name in files:
                     full = os.path.join(dirpath, name)
                     rel = os.path.relpath(full, self.root).replace(os.sep, "/")
-                    out.append(rel)
+                    out.add(rel)
+        if self._s3:
+            for key in self._s3.list_prefix(pref + "/"):
+                out.add(key)
         return sorted(out)
+
+    def list_kind_models(self, topic_id: str, kind: str) -> list[str]:
+        """Return model display names that have a manifest for this kind.
+
+        OCR is model-agnostic (returns [\"\"]). Tags/summary live under
+        ``llm/{slug}/…``; global agents under ``agent/{kind}/{slug}/``.
+        """
+        tid = _ok(topic_id)
+        if kind == "ocr":
+            return [""]
+        found: dict[str, str] = {}  # slug -> preferred display model
+        if kind in ("tags", "summary"):
+            pref = f"sbirs/{tid}/llm/"
+            suffix = f"/{kind}/manifest.json"
+            for key in self.list_prefix(pref):
+                if not key.endswith(suffix):
+                    continue
+                mid = key[len(pref) : -len(suffix)]
+                slug = mid.split("/", 1)[0]
+                if not slug:
+                    continue
+                man = self.read_manifest(f"sbirs/{tid}/llm/{slug}/{kind}/manifest.json")
+                model = ""
+                for v in reversed(man.get("versions") or []):
+                    if v.get("model"):
+                        model = str(v["model"])
+                        break
+                found[slug] = model or slug
+        else:
+            # objectives / program_office / any other agent kind
+            agent = self.slug(kind)
+            pref = f"sbirs/{tid}/agent/{agent}/"
+            for key in self.list_prefix(pref):
+                if not key.endswith("/manifest.json"):
+                    continue
+                rest = key[len(pref) :]
+                # expect "{slug}/manifest.json" — skip nested junk
+                parts = rest.split("/")
+                if len(parts) != 2 or parts[1] != "manifest.json":
+                    continue
+                slug = parts[0]
+                if slug in ("", "v"):
+                    continue
+                man = self.read_manifest(f"{pref}{slug}/manifest.json")
+                model = ""
+                for v in reversed(man.get("versions") or []):
+                    if v.get("model"):
+                        model = str(v["model"])
+                        break
+                found[slug] = model or slug
+        # Stable order: display name ascending
+        return sorted(found.values(), key=lambda m: m.lower())
 
     # ---- existence gates -------------------------------------------------
 
@@ -363,6 +417,10 @@ class Vault:
     def intel_text_key(self, topic_id: str) -> str:
         return f"sbirs/{_ok(topic_id)}/intel/text.json"
 
+    def source_pdf_key(self, topic_id: str) -> str:
+        """Official solicitation PDF bytes (shared; one per topic)."""
+        return f"sbirs/{_ok(topic_id)}/source/topic.pdf"
+
     def intel_summary_key(self, topic_id: str) -> str:
         return f"sbirs/{_ok(topic_id)}/intel/summary.json"
 
@@ -370,6 +428,143 @@ class Vault:
         return (
             f"sbir/{_ok(topic_id)}/{_ok(company_id)}/users/{_ok(user_id)}/fit.json"
         )
+
+    # ---- versioned artifacts (OCR / tags / summary) ----------------------
+    #
+    # A global artifact is an ordered list of immutable blob versions plus a
+    # manifest recording which version is `published` (what everyone reads) and
+    # an optional `draft` (staged in the MASTER UI, not yet public). Nothing is
+    # ever deleted, so downstream can preview or keep an older version. Tags and
+    # summary are namespaced by the generating LLM; OCR is not (model-agnostic).
+
+    @staticmethod
+    def slug(model: str) -> str:
+        s = re.sub(r"[^A-Za-z0-9._-]+", "_", (model or "").strip()).strip("_")
+        return s or "default"
+
+    def ocr_manifest_key(self, topic_id: str) -> str:
+        return f"sbirs/{_ok(topic_id)}/intel/text/manifest.json"
+
+    def tags_manifest_key(self, topic_id: str, model: str) -> str:
+        return f"sbirs/{_ok(topic_id)}/llm/{self.slug(model)}/tags/manifest.json"
+
+    def summary_manifest_key(self, topic_id: str, model: str) -> str:
+        return f"sbirs/{_ok(topic_id)}/llm/{self.slug(model)}/summary/manifest.json"
+
+    def topic_embed_key(self, topic_id: str, model: str) -> str:
+        return f"sbirs/{_ok(topic_id)}/embed/{self.slug(model)}/vec.json"
+
+    # GLOBAL solicitation-intrinsic agents (objectives, program office): the
+    # output describes the topic itself, not any bidder, so it is generated once
+    # and shared org-wide. Versioned + model-namespaced like tags/summary; the
+    # published version is mirrored to a flat `agent/{name}/response.json` the
+    # frontend reads directly (no model call, no per-user re-prompt).
+
+    def agent_manifest_key(self, topic_id: str, agent: str, model: str) -> str:
+        return f"sbirs/{_ok(topic_id)}/agent/{self.slug(agent)}/{self.slug(model)}/manifest.json"
+
+    def agent_response_key(self, topic_id: str, agent: str) -> str:
+        return f"sbirs/{_ok(topic_id)}/agent/{self.slug(agent)}/response.json"
+
+    def resume_embed_key(self, user_id: str, model: str) -> str:
+        return f"users/{_ok(user_id)}/embed/{self.slug(model)}/vec.json"
+
+    def read_manifest(self, key: str) -> dict[str, Any]:
+        obj = self.read_json(key)
+        if not isinstance(obj, dict):
+            obj = {}
+        obj.setdefault("versions", [])
+        obj.setdefault("published", None)
+        obj.setdefault("draft", None)
+        obj.setdefault("reviewed", None)
+        return obj
+
+    def add_version(
+        self,
+        key: str,
+        payload: Any,
+        *,
+        source: str = "scout",
+        author: str = "scout",
+        note: str = "",
+        model: str = "",
+        publish: Optional[bool] = None,
+    ) -> dict[str, Any]:
+        """Append an immutable version blob and update the manifest.
+
+        publish=True  -> set it published (Publish / revert-forward).
+        publish=False -> stage it as the draft (human edit awaiting review).
+        publish=None  -> auto: publish only if nothing is published yet (so the
+                         first Scout pass goes live, but later regenerations
+                         stage as a draft and never clobber a curated version).
+        """
+        sha = self.put_blob(payload)
+        man = self.read_manifest(key)
+        entry = {
+            "sha": sha,
+            "source": source,
+            "author": author or source,
+            "note": note or "",
+            "model": model or "",
+            "created_at": _now(),
+        }
+        # Record provenance unless this is a no-op repeat of the latest version.
+        if not (man["versions"] and man["versions"][-1].get("sha") == sha
+                and man["versions"][-1].get("source") == source):
+            man["versions"].append(entry)
+        if publish is True or (publish is None and not man.get("published")):
+            man["published"] = sha
+            man["draft"] = None
+        elif publish is False:
+            man["draft"] = sha
+        man["updated_at"] = _now()
+        self.write_json(key, man, compact=True)
+        return man
+
+    def publish_version(self, key: str, sha: Optional[str] = None) -> dict[str, Any]:
+        man = self.read_manifest(key)
+        target = sha or man.get("draft")
+        if target and any(v.get("sha") == target for v in man["versions"]):
+            man["published"] = target
+            if man.get("draft") == target:
+                man["draft"] = None
+            man["updated_at"] = _now()
+            self.write_json(key, man, compact=True)
+        return man
+
+    def discard_draft(self, key: str) -> dict[str, Any]:
+        man = self.read_manifest(key)
+        man["draft"] = None
+        man["updated_at"] = _now()
+        self.write_json(key, man, compact=True)
+        return man
+
+    def mark_reviewed(
+        self, key: str, sha: Optional[str] = None, *, by: str = ""
+    ) -> dict[str, Any]:
+        """Certify a version as human-OK for this namespace only (not live)."""
+        man = self.read_manifest(key)
+        target = sha or man.get("published")
+        if target and any(v.get("sha") == target for v in man["versions"]):
+            man["reviewed"] = target
+            man["reviewed_at"] = _now()
+            man["reviewed_by"] = by or ""
+            man["updated_at"] = _now()
+            self.write_json(key, man, compact=True)
+        return man
+
+    def read_published(self, key: str) -> Optional[Any]:
+        man = self.read_manifest(key)
+        sha = man.get("published")
+        return self.get_blob(str(sha)) if sha else None
+
+    def read_draft(self, key: str) -> Optional[Any]:
+        man = self.read_manifest(key)
+        sha = man.get("draft")
+        return self.get_blob(str(sha)) if sha else None
+
+    def read_version(self, key: str, sha: str) -> Optional[Any]:
+        return self.get_blob(_ok(sha))
 
     def chat_path(self, topic_id: str, ident: Identity, agent: str) -> str:
         return (
@@ -559,17 +754,27 @@ class _S3:
 
         self._ClientError = ClientError
         self.bucket = settings.storage_bucket
-        self.client = boto3.client(
-            "s3",
-            endpoint_url=settings.storage_endpoint or None,
-            aws_access_key_id=os.environ.get("AWS_ACCESS_KEY_ID", "scout"),
-            aws_secret_access_key=os.environ.get("AWS_SECRET_ACCESS_KEY", "scout-secret-key"),
-            region_name=os.environ.get("AWS_REGION", "us-east-1"),
-            config=Config(s3={"addressing_style": "path"}),
-        )
+        endpoint = (settings.storage_endpoint or "").strip()
+        kwargs: dict = {"region_name": settings.resolved_aws_region}
+        if endpoint:
+            # SeaweedFS (or any S3 stand-in). Path-style + explicit keys.
+            kwargs["endpoint_url"] = endpoint
+            kwargs["aws_access_key_id"] = os.environ.get("AWS_ACCESS_KEY_ID", "scout")
+            kwargs["aws_secret_access_key"] = os.environ.get("AWS_SECRET_ACCESS_KEY", "scout-secret-key")
+            kwargs["config"] = Config(s3={"addressing_style": "path"})
+        else:
+            # Real AWS S3. Leave keys unset so IRSA / the instance role is used.
+            key = os.environ.get("AWS_ACCESS_KEY_ID")
+            secret = os.environ.get("AWS_SECRET_ACCESS_KEY")
+            if key and secret:
+                kwargs["aws_access_key_id"] = key
+                kwargs["aws_secret_access_key"] = secret
+        self.client = boto3.client("s3", **kwargs)
         try:
             self.client.head_bucket(Bucket=self.bucket)
         except Exception:
+            if not endpoint:
+                return
             try:
                 self.client.create_bucket(Bucket=self.bucket)
             except Exception:
@@ -597,6 +802,29 @@ class _S3:
 
     def put(self, key: str, data: bytes) -> None:
         self.client.put_object(Bucket=self.bucket, Key=key, Body=data)
+
+    def list_prefix(self, prefix: str) -> list[str]:
+        """Keys under prefix (no leading-bucket; Exact S3 key strings)."""
+        out: list[str] = []
+        token: Optional[str] = None
+        while True:
+            kwargs: dict[str, Any] = {"Bucket": self.bucket, "Prefix": prefix}
+            if token:
+                kwargs["ContinuationToken"] = token
+            try:
+                resp = self.client.list_objects_v2(**kwargs)
+            except Exception:
+                break
+            for obj in resp.get("Contents") or []:
+                key = obj.get("Key")
+                if key:
+                    out.append(key)
+            if not resp.get("IsTruncated"):
+                break
+            token = resp.get("NextContinuationToken")
+            if not token:
+                break
+        return out
 
 
 _vault: Optional[Vault] = None

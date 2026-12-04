@@ -1,0 +1,37 @@
+# Local ALB + Route53-shaped edge for SCOUT.
+#
+# Mirrors AWS: one public listener, path /Scout → frontend, no direct
+# public ports on app targets (security-group style).
+#
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml -f docker-compose.edge.yml up -d
+#
+# DNS (Route 53 Alias equivalent) — add once:
+#   Windows:  C:\Windows\System32\drivers\etc\hosts
+#   Unix:     /etc/hosts
+#     127.0.0.1  anthracite.local
+#
+# Open:  http://anthracite.local/Scout/
+# If host port 80 is taken:  EDGE_PORT=8080 …  →  http://anthracite.local:8080/Scout/
+
+services:
+  # The only host-facing listener (local ALB).
+  edge:
+    image: nginx:1.27-alpine
+    container_name: scout-edge
+    ports:
+      - "${EDGE_PORT:-80}:80"
+    volumes:
+      - ./deploy/edge/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - frontend
+    restart: unless-stopped
+
+  # Targets: compose-network only — same idea as "inbound only from the ALB SG".
+  frontend:
+    ports: !override []
+    environment:
+      - BACKEND_UPSTREAM=http://backend:8000
+
+  backend:
+    # GPU overlay publishes :8000 for debugging; edge mode closes that hole.
+    ports: !override []

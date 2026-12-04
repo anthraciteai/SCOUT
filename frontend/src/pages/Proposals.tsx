@@ -1,3 +1,4 @@
+import { btn, card, content, grow, row, spinner, stream, subtitle, textMeta } from "../ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import {
@@ -193,7 +194,7 @@ export default function Proposals() {
   return (
     <div>
       <h1>Proposals</h1>
-      <p className="subtitle">
+      <p className={subtitle}>
         Draft proposals and get live LLM feedback while you write. Every persona review
         (Technical, Military, Researcher) is snapshotted so you can browse past reads and
         watch how the proposal improves.
@@ -201,16 +202,16 @@ export default function Proposals() {
 
       <ProposalStatusChart proposals={list} reviewCounts={reviewCounts} />
 
-      <div className="row" style={{ alignItems: "flex-start", gap: 16 }}>
+      <div className={row} style={{ alignItems: "flex-start", gap: 16 }}>
         {/* List */}
         <div style={{ width: 240 }}>
-          <button className="small" onClick={newDraft} style={{ marginBottom: 10 }}>
+          <button className={btn({ size: 'sm' })} onClick={newDraft} style={{ marginBottom: 10 }}>
             + New draft
           </button>
           {list.map((p) => (
             <div
               key={p.id}
-              className="card"
+              className={card}
               style={{
                 padding: 10,
                 cursor: "pointer",
@@ -219,12 +220,12 @@ export default function Proposals() {
               onClick={() => edit(p)}
             >
               <div style={{ fontSize: 14, fontWeight: 600 }}>{p.title}</div>
-              <div className="meta">
+              <div className={textMeta}>
                 {p.status} · {new Date(p.updated_at).toLocaleDateString()}
                 {p.topic_code ? ` · ${p.topic_code}` : ""}
               </div>
               <button
-                className="ghost small danger"
+                className={btn({ variant: 'danger', size: 'sm' })}
                 onClick={(e) => {
                   e.stopPropagation();
                   remove(p);
@@ -238,11 +239,11 @@ export default function Proposals() {
         </div>
 
         {/* Editor */}
-        <div className="grow">
-          <div className="card">
-            <div className="row">
+        <div className={grow}>
+          <div className={card}>
+            <div className={row}>
               <input
-                className="grow"
+                className={grow}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Proposal title"
@@ -270,25 +271,25 @@ export default function Proposals() {
               onChange={(e) => setContent(e.target.value)}
               placeholder="Write your proposal here…"
             />
-            <div className="row" style={{ marginTop: 10 }}>
+            <div className={row} style={{ marginTop: 10 }}>
               <button onClick={save}>Save</button>
               <input
-                className="grow"
+                className={grow}
                 value={focus}
                 onChange={(e) => setFocus(e.target.value)}
                 placeholder="Feedback focus (optional): technical approach, commercialization…"
               />
-              <button className="ghost" onClick={liveFeedback} disabled={streaming || !content}>
+              <button className={btn({ variant: 'ghost' })} onClick={liveFeedback} disabled={streaming || !content}>
                 Live feedback
               </button>
-              <button className="ghost" onClick={fullReview} disabled={streaming}>
+              <button className={btn({ variant: 'ghost' })} onClick={fullReview} disabled={streaming}>
                 Full review
               </button>
-              <button className="ghost" onClick={whoToAdd} disabled={teamLoading}>
+              <button className={btn({ variant: 'ghost' })} onClick={whoToAdd} disabled={teamLoading}>
                 {teamLoading ? "Thinking…" : "Who to add"}
               </button>
               {streaming && (
-                <button className="danger" onClick={stop}>
+                <button className={btn({ variant: 'danger' })} onClick={stop}>
                   Stop
                 </button>
               )}
@@ -296,10 +297,10 @@ export default function Proposals() {
           </div>
 
           {(teamRec || teamLoading) && (
-            <div className="card" style={{ borderColor: "#c98b3a" }}>
+            <div className={card} style={{ borderColor: "#c98b3a" }}>
               <h3 style={{ marginTop: 0 }}>
                 Team recommendations{" "}
-                {teamLoading && <span className="spinner">· Collier is thinking…</span>}
+                {teamLoading && <span className={spinner}>· Collier is thinking…</span>}
               </h3>
               {teamRec && <TeamCard rec={teamRec} />}
             </div>
@@ -328,9 +329,9 @@ export default function Proposals() {
           {topicId && <ProposalAgents topicId={topicId} proposalText={content} />}
 
           {(feedback || streaming) && (
-            <div className="card">
-              <h3>LLM feedback {streaming && <span className="spinner">· generating…</span>}</h3>
-              <pre className="stream">{feedback || "…"}</pre>
+            <div className={card}>
+              <h3>LLM feedback {streaming && <span className={spinner}>· generating…</span>}</h3>
+              <pre className={stream}>{feedback || "…"}</pre>
             </div>
           )}
         </div>

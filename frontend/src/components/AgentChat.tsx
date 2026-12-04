@@ -1,3 +1,4 @@
+import { agentChat, agentChatLog, btn, chatAvatar, chatBubble, chatMeta, chatRow, chatRowTheirs, chatTyping, chatWho, cx, row, spread, textMeta } from "../ui";
 import { useEffect, useRef, useState } from "react";
 import { COLORS } from "./agentWorkspace";
 import { AnalysisApi } from "../api";
@@ -85,22 +86,22 @@ export default function AgentChat({
 
   return (
     <div className={`agent-chat${fill ? " fill" : ""}`} style={{ borderColor: color }}>
-      <div className="row spread" style={{ marginBottom: 8 }}>
-        <div className="meta">
+      <div className={cx(row, spread)} style={{ marginBottom: 8 }}>
+        <div className={textMeta}>
           Working log with {agent}
           {log?.path ? <span> · recorded at {log.path.replace(/^.*\/users\//, "…/")}</span> : null}
         </div>
         {log?.updated_at && (
-          <span className="meta">{new Date(log.updated_at).toLocaleString()}</span>
+          <span className={textMeta}>{new Date(log.updated_at).toLocaleString()}</span>
         )}
       </div>
       <div
         ref={scroller}
-        className="agent-chat-log"
+        className={agentChatLog}
         style={fill ? { flex: 1, minHeight: 0 } : { maxHeight: compact ? 220 : 340 }}
       >
         {messages.length === 0 && !busy && (
-          <div className="meta" style={{ padding: "8px 4px" }}>
+          <div className={textMeta} style={{ padding: "8px 4px" }}>
             {agent} can work the proposal with you. Push back on a spark — license, ITAR,
             missing kit — and they will substitute. Turns are saved to the vault.
           </div>
@@ -112,42 +113,42 @@ export default function AgentChat({
           const initial = (who || "?").trim().charAt(0).toUpperCase();
           return (
             <div key={i} className={`chat-row ${mine ? "mine" : "theirs"}`}>
-              <div className="chat-meta">
-                <span className="chat-avatar" style={{ background: avatarColor }}>
+              <div className={chatMeta}>
+                <span className={chatAvatar} style={{ background: avatarColor }}>
                   {initial}
                 </span>
-                <span className="chat-who" style={mine ? undefined : { color }}>
+                <span className={chatWho} style={mine ? undefined : { color }}>
                   {who}
                 </span>
               </div>
-              <div className="chat-bubble" style={mine ? undefined : { borderColor: color }}>
+              <div className={chatBubble} style={mine ? undefined : { borderColor: color }}>
                 {m.text}
               </div>
             </div>
           );
         })}
         {busy && (
-          <div className="chat-row theirs">
-            <div className="chat-meta">
-              <span className="chat-avatar" style={{ background: color }}>
+          <div className={cx(chatRow, chatRowTheirs)}>
+            <div className={chatMeta}>
+              <span className={chatAvatar} style={{ background: color }}>
                 {agent.charAt(0).toUpperCase()}
               </span>
-              <span className="chat-who" style={{ color }}>
+              <span className={chatWho} style={{ color }}>
                 {agent}
               </span>
             </div>
-            <div className="chat-bubble" style={{ borderColor: color }}>
-              <span className="chat-typing">thinking…</span>
+            <div className={chatBubble} style={{ borderColor: color }}>
+              <span className={chatTyping}>thinking…</span>
             </div>
           </div>
         )}
       </div>
       {error && (
-        <div className="meta" style={{ color: "var(--red)", marginTop: 6 }}>
+        <div className={textMeta} style={{ color: "var(--red)", marginTop: 6 }}>
           {error}
         </div>
       )}
-      <div className="row" style={{ marginTop: 8, alignItems: "flex-end" }}>
+      <div className={row} style={{ marginTop: 8, alignItems: "flex-end" }}>
         <textarea
           rows={compact ? 2 : 3}
           value={draft}
@@ -160,7 +161,7 @@ export default function AgentChat({
             }
           }}
         />
-        <button className="small" onClick={send} disabled={busy || !draft.trim()}>
+        <button className={btn({ size: 'sm' })} onClick={send} disabled={busy || !draft.trim()}>
           {busy ? "…" : "Send"}
         </button>
       </div>

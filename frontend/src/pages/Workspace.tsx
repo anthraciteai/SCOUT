@@ -1,3 +1,4 @@
+import { agentGrid, badge, btn, card, content, cx, kv, pill, row, spinner, spread, stream, subtitle, tab, tabs, tagCls, textMeta, topicTitleCls } from "../ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import {
@@ -5,17 +6,18 @@ import {
   TopicIntelApi,
   TopicsApi,
   streamProposalFeedback,
+  type IntelCacheStatus,
   type TopicFit,
   type TopicSummary,
   type TopicText,
 } from "../api";
 import type { Topic } from "../types";
-import { topicMeta, statusClass, TopicDates } from "./Browse";
+import { topicMeta, statusClass, TopicDates } from "../lib/topicDisplay";
 import { useToast } from "../toast";
 import EvidenceReader from "../components/EvidenceReader";
 import JobProgress, { useJobPoll } from "../components/JobProgress";
 
-type Tab = "summary" | "reader" | "fit" | "write" | "source";
+type Tab = "pdf" | "summary" | "reader" | "fit" | "write" | "source";
 
 function recClass(rec?: string) {
   const v = (rec || "").toUpperCase();
@@ -38,7 +40,7 @@ export default function Workspace() {
 
   const stateTopic = (location.state as { topic?: Topic } | null)?.topic;
   const [topic, setTopic] = useState<Topic | null>(stateTopic || null);
-  const [tab, setTab] = useState<Tab>("summary");
+  const [tab, setTab] = useState<Tab>("pdf");
 
   const [summary, setSummary] = useState<TopicSummary | null>(null);
   const [summaryBusy, setSummaryBusy] = useState(false);
@@ -53,7 +55,14 @@ export default function Workspace() {
   const summaryJob = useJobPoll<TopicSummary>(() => TopicIntelApi.summaryJobStatus(id), summaryActive);
   const [raw, setRaw] = useState<TopicText | null>(null);
   const [rawBusy, setRawBusy] = useState(false);
+  const [intel, setIntel] = useState<IntelCacheStatus | null>(null);
   const [err, setErr] = useState("");
+
+  function refreshIntel() {
+    TopicIntelApi.intel(id)
+      .then(setIntel)
+      .catch(() => {});
+  }
 
   // Write tab
   const [draft, setDraft] = useState("");
@@ -65,6 +74,7 @@ export default function Workspace() {
   const meta = useMemo(() => (topic ? topicMeta(topic) : null), [topic]);
 
   useEffect(() => {
+    refreshIntel();
     if (!topic) {
       TopicsApi.detail(id)
         .then(setTopic)
@@ -80,6 +90,7 @@ export default function Workspace() {
     try {
       const s = await TopicIntelApi.summarize(id, force);
       setSummary(s);
+      refreshIntel();
     } catch (e: any) {
       setErr(e?.response?.data?.detail || e.message || "Summary failed");
     } finally {
@@ -95,6 +106,7 @@ export default function Workspace() {
     try {
       const f = await TopicIntelApi.fit(id, force);
       setFit(f);
+      refreshIntel();
       if (!summary) {
         // fit guarantees a summary was built — pull the cheap cached copy.
         TopicIntelApi.summarize(id).then(setSummary).catch(() => {});
@@ -246,34 +258,71 @@ export default function Workspace() {
 
   return (
     <div>
-      <div className="meta" style={{ marginBottom: 6 }}>
-        <Link to="/">← Inbox</Link> · <Link to="/browse">Browse</Link>
+      <div className={textMeta} style={{ marginBottom: 6 }}>
+        <Link to="/">← Topics</Link> · <Link to="/?view=catalog">Catalog</Link>
       </div>
       <h1 style={{ marginBottom: 2 }}>
         {code ? `${code} — ` : ""}
         {title}
       </h1>
-      <p className="subtitle" style={{ marginBottom: 12 }}>
+      <p className={subtitle} style={{ marginBottom: 12 }}>
         {topic?.component && <>{topic.component} · </>}
         {topic?.program && <>{topic.program} · </>}
         {topic?.topicStatus && (
-          <span className={`pill ${statusClass(topic.topicStatus)}`}>{topic.topicStatus}</span>
+          <span className={pill(statusClass(topic.topicStatus))}>{topic.topicStatus}</span>
         )}
       </p>
 
-      <div className="row" style={{ marginBottom: 10 }}>
-        <a className="meta" href={TopicsApi.downloadUrl(id, "PDF", true)} target="_blank" rel="noreferrer">
-          Official PDF ↗
+      {topic && (
+        <div style={{ marginBottom: 10 }}>
+          <TopicDates t={topic} />
+        </div>
+      )}
+
+      <div className={row} style={{ marginBottom: 10, gap: 10, flexWrap: "wrap" }}>
+        <a className={tagCls} href={TopicsApi.downloadUrl(id, "PDF")} target="_blank" rel="noreferrer">
+          Download PDF
         </a>
-        <a className="meta" href={TopicsApi.downloadUrl(id, "DOCX")}>
-          DOCX ↓
+        <a className={tagCls} href={TopicsApi.downloadUrl(id, "DOCX")} target="_blank" rel="noreferrer">
+          Download DOCX
         </a>
-        <Link className="meta" to={`/topic/${id}`} state={{ topic }}>
+        <Link className={textMeta} to={`/topic/${id}`} state={{ topic }}>
           Classic view ↗
         </Link>
       </div>
 
-      <div className="tabs">
+      {intel && (
+        <div
+          className={card}
+          style={{ marginBottom: 12, padding: "10px 14px", background: "var(--panel-2)" }}
+        >
+          <div className={row} style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <span className={kv}>Cache</span>
+            <span className={pill(intel.text.cached ? "green" : "muted")}>
+              OCR {intel.text.cached ? `cached${intel.text.chars ? ` · ${intel.text.chars.toLocaleString()} chars` : ""}` : "not yet"}
+            </span>
+            <span className={pill(intel.summary.cached ? "green" : "yellow")}>
+              Summary {intel.summary.cached ? "shared · reuse for everyone" : "needs LLM"}
+            </span>
+            <span className={pill(intel.fit.cached ? "green" : "muted")}>
+              Fit {intel.fit.cached ? "yours · cached" : "not scored"}
+            </span>
+            <span className={textMeta} style={{ marginLeft: "auto" }}>
+              {intel.storage}
+              {intel.storage_endpoint ? ` · ${intel.storage_endpoint}` : " vault"} · model {intel.model}
+            </span>
+          </div>
+          <div className={textMeta} style={{ marginTop: 6 }}>
+            OCR + summary live under <code>sbirs/…/intel/</code> and are shared across users.
+            Fit is private. Seaweed/S3 uses the same keys when <code>STORAGE_ENDPOINT</code> is set.
+          </div>
+        </div>
+      )}
+
+      <div className={tabs}>
+        <button className={`tab ${tab === "pdf" ? "active" : ""}`} onClick={() => setTab("pdf")}>
+          PDF
+        </button>
         <button className={`tab ${tab === "summary" ? "active" : ""}`} onClick={() => setTab("summary")}>
           Summary
         </button>
@@ -283,7 +332,7 @@ export default function Workspace() {
         <button className={`tab ${tab === "fit" ? "active" : ""}`} onClick={() => setTab("fit")}>
           Fit vs you
           {fit && (
-            <span className={`pill ${fitClass(fit.overall_fit)}`}>{Math.round(fit.overall_fit)}</span>
+            <span className={pill(fitClass(fit.overall_fit))}>{Math.round(fit.overall_fit)}</span>
           )}
         </button>
         <button className={`tab ${tab === "write" ? "active" : ""}`} onClick={() => setTab("write")}>
@@ -295,8 +344,43 @@ export default function Workspace() {
       </div>
 
       {err && (
-        <div className="card" style={{ color: "var(--red)" }}>
+        <div className={card} style={{ color: "var(--red)" }}>
           {err}
+        </div>
+      )}
+
+      {/* ---- PDF (official solicitation) ---- */}
+      {tab === "pdf" && (
+        <div className={card}>
+          <div className={cx(row, spread)} style={{ marginBottom: 8 }}>
+            <h2 style={{ margin: 0 }}>Official solicitation</h2>
+            <div className={row} style={{ gap: 8 }}>
+              <a className={btn({ variant: 'ghost', size: 'sm' })} href={TopicsApi.downloadUrl(id, "PDF")} target="_blank" rel="noreferrer">
+                Download PDF
+              </a>
+              <a className={btn({ variant: 'ghost', size: 'sm' })} href={TopicsApi.downloadUrl(id, "DOCX")} target="_blank" rel="noreferrer">
+                Download DOCX
+              </a>
+            </div>
+          </div>
+          <iframe
+            title="Topic PDF"
+            src={TopicsApi.downloadUrl(id, "PDF", true)}
+            style={{
+              width: "100%",
+              height: "80vh",
+              border: "1px solid var(--border)",
+              borderRadius: 8,
+              background: "#fff",
+            }}
+          />
+          <div className={textMeta} style={{ marginTop: 6 }}>
+            If the PDF does not render here,{" "}
+            <a href={TopicsApi.downloadUrl(id, "PDF", true)} target="_blank" rel="noreferrer">
+              open it in a new tab
+            </a>
+            .
+          </div>
         </div>
       )}
 
@@ -304,8 +388,8 @@ export default function Workspace() {
       {tab === "summary" && (
         <div>
           {!summary && !summaryBusy && (
-            <div className="card">
-              <p style={{ marginTop: 0 }} className="meta">
+            <div className={card}>
+              <p style={{ marginTop: 0 }} className={textMeta}>
                 Read the PDF and condense it into a brief + requirements.
               </p>
               <button onClick={() => doSummary(false)}>Summarize this topic</button>
@@ -315,48 +399,48 @@ export default function Workspace() {
             <JobProgress status={summaryJob} label="Reading the topic" />
           ) : (
             summaryBusy && (
-              <div className="card spinner">
+              <div className={cx(card, spinner)}>
                 OCR + summarizing (first run downloads & reads the PDF)…
               </div>
             )
           )}
           {summary && (
             <>
-              <div className="card">
-                <div className="row spread">
+              <div className={card}>
+                <div className={cx(row, spread)}>
                   <h2 style={{ margin: 0 }}>TL;DR</h2>
-                  <div className="row">
-                    <span className="meta">
+                  <div className={row}>
+                    <span className={textMeta}>
                       source: {summary.source} · {summary.chars?.toLocaleString()} chars
                       {summary.model ? ` · ${summary.model}` : ""}
                     </span>
-                    <button className="ghost small" onClick={() => doSummary(true)} disabled={summaryBusy}>
+                    <button className={btn({ variant: 'ghost', size: 'sm' })} onClick={() => doSummary(true)} disabled={summaryBusy}>
                       Re-summarize
                     </button>
                   </div>
                 </div>
                 <p style={{ fontSize: 15 }}>{summary.tldr}</p>
-                <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                <div className={row} style={{ gap: 6, flexWrap: "wrap" }}>
                   {summary.keywords.map((k) => (
-                    <span className="tag" key={k}>
+                    <span className={tagCls} key={k}>
                       {k}
                     </span>
                   ))}
                 </div>
               </div>
 
-              <div className="agent-grid">
-                <div className="card">
+              <div className={agentGrid}>
+                <div className={card}>
                   <h3 style={{ marginTop: 0 }}>Problem / gap</h3>
                   <p>{summary.problem}</p>
                 </div>
-                <div className="card">
+                <div className={card}>
                   <h3 style={{ marginTop: 0 }}>Objective</h3>
                   <p>{summary.objective}</p>
                 </div>
               </div>
 
-              <div className="card">
+              <div className={card}>
                 <h3 style={{ marginTop: 0 }}>Who cares / transition</h3>
                 <p style={{ margin: 0 }}>{summary.who_cares}</p>
                 {summary.phases.length > 0 && (
@@ -371,10 +455,10 @@ export default function Workspace() {
                 )}
               </div>
 
-              <div className="card">
-                <div className="row spread">
+              <div className={card}>
+                <div className={cx(row, spread)}>
                   <h3 style={{ margin: 0 }}>Key requirements ({summary.requirements.length})</h3>
-                  <button className="ghost small" onClick={() => doFit(false)} disabled={fitBusy}>
+                  <button className={btn({ variant: 'ghost', size: 'sm' })} onClick={() => doFit(false)} disabled={fitBusy}>
                     Score fit vs you →
                   </button>
                 </div>
@@ -391,8 +475,8 @@ export default function Workspace() {
                     </div>
                   ))}
                 </div>
-                <div className="row" style={{ marginTop: 12 }}>
-                  <button className="ghost small" onClick={seedDraft}>
+                <div className={row} style={{ marginTop: 12 }}>
+                  <button className={btn({ variant: 'ghost', size: 'sm' })} onClick={seedDraft}>
                     Start a proposal from this →
                   </button>
                 </div>
@@ -406,8 +490,8 @@ export default function Workspace() {
       {tab === "reader" && (
         <div>
           {!summary ? (
-            <div className="card">
-              <p style={{ marginTop: 0 }} className="meta">
+            <div className={card}>
+              <p style={{ marginTop: 0 }} className={textMeta}>
                 Summarize first — the reader highlights the sentence each requirement came from.
               </p>
               <button onClick={() => doSummary(false)} disabled={summaryBusy}>
@@ -415,13 +499,13 @@ export default function Workspace() {
               </button>
             </div>
           ) : rawBusy || !raw ? (
-            <div className="card spinner">Loading the source text…</div>
+            <div className={cx(card, spinner)}>Loading the source text…</div>
           ) : !raw.text ? (
-            <div className="card meta">No source text could be extracted for this topic.</div>
+            <div className={cx(card, textMeta)}>No source text could be extracted for this topic.</div>
           ) : (
-            <div className="card">
+            <div className={card}>
               {fit?.requirements?.length ? (
-                <p className="meta" style={{ marginTop: 0 }}>
+                <p className={textMeta} style={{ marginTop: 0 }}>
                   Fit heat-map: the source text is highlighted by how you stack up —{" "}
                   <span style={{ color: "var(--green)" }}>green = you meet it</span>,{" "}
                   <span style={{ color: "var(--yellow)" }}>amber = partial</span>,{" "}
@@ -429,10 +513,10 @@ export default function Workspace() {
                   highlight to see which requirement it is and why.
                 </p>
               ) : (
-                <p className="meta" style={{ marginTop: 0 }}>
+                <p className={textMeta} style={{ marginTop: 0 }}>
                   Hover a requirement to find its source sentence — or hover the highlighted
                   text to see which requirement it drove.{" "}
-                  <button className="ghost small" onClick={() => doFit(false)} disabled={fitBusy}>
+                  <button className={btn({ variant: 'ghost', size: 'sm' })} onClick={() => doFit(false)} disabled={fitBusy}>
                     Score fit vs you
                   </button>{" "}
                   to color the text by where you’re strong vs. have gaps.
@@ -460,8 +544,8 @@ export default function Workspace() {
       {tab === "fit" && (
         <div>
           {!fit && !fitBusy && (
-            <div className="card">
-              <p style={{ marginTop: 0 }} className="meta">
+            <div className={card}>
+              <p style={{ marginTop: 0 }} className={textMeta}>
                 Score each requirement against your profile — meets / partial / gap.
               </p>
               <button onClick={() => doFit(false)}>Score fit vs your profile</button>
@@ -470,28 +554,28 @@ export default function Workspace() {
           {fitJob ? (
             <JobProgress status={fitJob} label="Scoring fit" />
           ) : (
-            fitBusy && <div className="card spinner">Comparing requirements to your profile…</div>
+            fitBusy && <div className={cx(card, spinner)}>Comparing requirements to your profile…</div>
           )}
           {fit && (
             <>
-              <div className="card">
-                <div className="row spread">
+              <div className={card}>
+                <div className={cx(row, spread)}>
                   <div>
                     <div className={`score ${fitClass(fit.overall_fit)}`}>
                       {Math.round(fit.overall_fit)}
                       <span style={{ fontSize: 13, color: "var(--muted)" }}> / 100 fit</span>
                     </div>
                     {fit.recommendation && (
-                      <span className={`pill ${recClass(fit.recommendation)}`} style={{ marginTop: 6 }}>
+                      <span className={pill(recClass(fit.recommendation))} style={{ marginTop: 6 }}>
                         {fit.recommendation}
                       </span>
                     )}
                   </div>
-                  <div className="row">
-                    <span className="meta">
+                  <div className={row}>
+                    <span className={textMeta}>
                       Scored for {fit.scope?.display_name || "you"} · profile: {fit.cap_source}
                     </span>
-                    <button className="ghost small" onClick={() => doFit(true)} disabled={fitBusy}>
+                    <button className={btn({ variant: 'ghost', size: 'sm' })} onClick={() => doFit(true)} disabled={fitBusy}>
                       Re-score
                     </button>
                   </div>
@@ -499,7 +583,7 @@ export default function Workspace() {
                 {fit.summary && <p style={{ marginBottom: 0 }}>{fit.summary}</p>}
               </div>
 
-              <div className="card">
+              <div className={card}>
                 <h3 style={{ marginTop: 0 }}>Requirement-by-requirement</h3>
                 <div className="req-list">
                   {fit.requirements.map((r, i) => (
@@ -517,8 +601,8 @@ export default function Workspace() {
                 </div>
               </div>
 
-              <div className="agent-grid">
-                <div className="card">
+              <div className={agentGrid}>
+                <div className={card}>
                   <h3 style={{ marginTop: 0 }}>Strengths</h3>
                   <ul className="tight">
                     {fit.strengths.map((s, i) => (
@@ -526,7 +610,7 @@ export default function Workspace() {
                     ))}
                   </ul>
                 </div>
-                <div className="card">
+                <div className={card}>
                   <h3 style={{ marginTop: 0, color: "var(--red)" }}>Gaps to close</h3>
                   <ul className="tight">
                     {fit.gaps.map((g, i) => (
@@ -535,7 +619,7 @@ export default function Workspace() {
                   </ul>
                 </div>
               </div>
-              <p className="meta">
+              <p className={textMeta}>
                 Weak fit? Add the missing capability on{" "}
                 <Link to="/org">Company & products</Link> or your <Link to="/profile">Profile</Link>,
                 then re-score.
@@ -547,15 +631,15 @@ export default function Workspace() {
 
       {/* ---- WRITE ---- */}
       {tab === "write" && (
-        <div className="agent-grid">
-          <div className="card">
-            <div className="row spread">
+        <div className={agentGrid}>
+          <div className={card}>
+            <div className={cx(row, spread)}>
               <h3 style={{ margin: 0 }}>Draft</h3>
-              <div className="row">
-                <button className="ghost small" onClick={seedDraft} disabled={!summary}>
+              <div className={row}>
+                <button className={btn({ variant: 'ghost', size: 'sm' })} onClick={seedDraft} disabled={!summary}>
                   Seed from summary
                 </button>
-                <button className="ghost small" onClick={saveToDesk} disabled={saving}>
+                <button className={btn({ variant: 'ghost', size: 'sm' })} onClick={saveToDesk} disabled={saving}>
                   {saving ? "Saving…" : "Save to Group desk"}
                 </button>
               </div>
@@ -567,17 +651,17 @@ export default function Workspace() {
               placeholder="Write your proposal here. Use 'Seed from summary' to start from the extracted requirements."
             />
           </div>
-          <div className="card">
-            <div className="row spread">
+          <div className={card}>
+            <div className={cx(row, spread)}>
               <h3 style={{ margin: 0 }}>Live feedback</h3>
-              <button className="ghost small" onClick={runFeedback} disabled={feedbackBusy}>
+              <button className={btn({ variant: 'ghost', size: 'sm' })} onClick={runFeedback} disabled={feedbackBusy}>
                 {feedbackBusy ? "Reviewing…" : "Get feedback"}
               </button>
             </div>
             {feedback ? (
-              <pre className="stream">{feedback}</pre>
+              <pre className={stream}>{feedback}</pre>
             ) : (
-              <p className="meta">
+              <p className={textMeta}>
                 Feedback checks your draft against this topic's requirements. Write something,
                 then hit <em>Get feedback</em>.
               </p>
@@ -590,25 +674,25 @@ export default function Workspace() {
       {tab === "source" && (
         <div>
           {!raw && !rawBusy && (
-            <div className="card">
-              <p style={{ marginTop: 0 }} className="meta">
+            <div className={card}>
+              <p style={{ marginTop: 0 }} className={textMeta}>
                 The raw OCR text the summary and fit are built from.
               </p>
               <button onClick={() => doRaw(false)}>Load raw text</button>
             </div>
           )}
-          {rawBusy && <div className="card spinner">Extracting…</div>}
+          {rawBusy && <div className={cx(card, spinner)}>Extracting…</div>}
           {raw && (
-            <div className="card">
-              <div className="row spread">
-                <span className="meta">
+            <div className={card}>
+              <div className={cx(row, spread)}>
+                <span className={textMeta}>
                   source: <strong>{raw.source}</strong> · {raw.chars.toLocaleString()} chars
                 </span>
-                <button className="ghost small" onClick={() => doRaw(true)} disabled={rawBusy}>
+                <button className={btn({ variant: 'ghost', size: 'sm' })} onClick={() => doRaw(true)} disabled={rawBusy}>
                   Re-extract
                 </button>
               </div>
-              <pre className="stream" style={{ maxHeight: "70vh" }}>
+              <pre className={stream} style={{ maxHeight: "70vh" }}>
                 {raw.text || "(no text extracted)"}
               </pre>
             </div>

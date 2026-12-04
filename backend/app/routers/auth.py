@@ -1,4 +1,4 @@
-"""Login, /me, and org roster. companies/{id}/employees/{you} is the access gate."""
+"""Login, registration, /me, and org roster. companies/{id}/employees/{you} is the access gate."""
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -22,8 +22,36 @@ class RefreshBody(BaseModel):
     refresh_token: str
 
 
+class RegisterBody(BaseModel):
+    username: str
+    company_id: str
+    company_name: Optional[str] = None
+    display_name: Optional[str] = None
+    password: str = ""
+    cage_code: str
+
+
 def _keycloak_mode() -> bool:
     return bool(settings.keycloak_url) and not settings.auth_disabled
+
+
+def _valid_cage(code: str) -> bool:
+    raw = (code or "").strip()
+    return len(raw) == 5 and raw.isalnum()
+
+
+def _company_profile(v, company_id: str) -> dict:
+    obj = v.read_json(f"companies/{company_id}/profile.json")
+    return obj if isinstance(obj, dict) else {}
+
+
+def _notify_manual_cage_review(v, profile: dict) -> None:
+    # TODO(owner): replace this queue-write with an actual team notification
+    # (email/Slack/task system) so CAGE verification is manually reviewed.
+    queue = v.read_json("ops/manual_cage_review_queue.json")
+    items = list(queue.get("items") or []) if isinstance(queue, dict) else []
+    items.append(profile)
+    v.write_json("ops/manual_cage_review_queue.json", {"items": items[-500:]})
 
 
 @router.get("/status")
@@ -78,7 +106,7 @@ async def login(body: LoginBody):
         return await _keycloak_login(v, uid, body.password)
 
     # Stub / dev mode.
-    if not v.in_company(Identity(user_id=uid, company_id=company, display_name=uid, groups=[]), company):
+    if not v.in_company(Identity(user_id=uid, company_id=company, display_name=uid, groups=[], roles=[]), company):
         raise HTTPException(
             status_code=403,
             detail=f"{uid} is not employed at {company} (missing companies/{company}/employees/{uid})",
@@ -102,10 +130,77 @@ async def login(body: LoginBody):
         company_id=company,
         display_name=name,
         groups=groups,
+        roles=["capture", "super_admin"] if uid in {x.lower() for x in settings.scout_owner_list} else ["capture"],
         auth="stub",
     )
     token = issue_token(ident)
     return {"token": token, "user": _serialize(ident, v)}
+
+
+@router.post("/register")
+def register(body: RegisterBody):
+    v = get_vault()
+    uid = (body.username or "").strip().lower()
+    cid = (body.company_id or "").strip().lower()
+    cage = (body.cage_code or "").strip().upper()
+    if not uid:
+        raise HTTPException(status_code=400, detail="username required")
+    if not cid:
+        raise HTTPException(status_code=400, detail="company_id required")
+    if not _valid_cage(cage):
+        raise HTTPException(status_code=400, detail="CAGE must be exactly 5 alphanumeric characters")
+
+    display = (body.display_name or uid).strip() or uid
+    v.write_text(f"users/{uid}/display_name.txt", display + "\n")
+    if body.password.strip():
+        from ..org_seed import _passwd  # local import
+        v.write_text(f"users/{uid}/passwd", _passwd(uid, body.password.strip()) + "\n")
+
+    # Seed a pending company profile. Verification stays manual for now.
+    prof = _company_profile(v, cid)
+    prof.update(
+        {
+            "company_id": cid,
+            "company_name": (body.company_name or cid).strip() or cid,
+            "cage_code": cage,
+            "verification_status": prof.get("verification_status") or "pending_manual_review",
+            "requested_owner_user_id": uid,
+        }
+    )
+    v.write_json(f"companies/{cid}/profile.json", prof)
+    _notify_manual_cage_review(v, prof)
+
+    # In stub mode, auto-hire so local testing can proceed while still showing pending state.
+    if not _keycloak_mode():
+        v.hire(cid, uid, display)
+        if uid in {x.lower() for x in settings.scout_owner_list}:
+            roles = ["capture", "super_admin"]
+        else:
+            roles = ["capture"]
+        ident = Identity(
+            user_id=uid,
+            company_id=cid,
+            display_name=display,
+            groups=["capture"],
+            roles=roles,
+            auth="stub",
+        )
+        return {
+            "ok": True,
+            "registered": True,
+            "manual_verification_required": True,
+            "verification_status": prof.get("verification_status"),
+            "token": issue_token(ident),
+            "user": _serialize(ident, v),
+        }
+
+    return {
+        "ok": True,
+        "registered": True,
+        "manual_verification_required": True,
+        "verification_status": prof.get("verification_status"),
+        "next": "Await manual CAGE review and Keycloak role assignment.",
+    }
 
 
 @router.post("/refresh")
@@ -156,6 +251,7 @@ def me(ident: Identity = Depends(get_identity)):
 
 
 def _serialize(ident: Identity, v) -> dict:
+    prof = _company_profile(v, ident.company_id)
     return {
         "user_id": ident.user_id,
         "display_name": ident.display_name
@@ -163,11 +259,14 @@ def _serialize(ident: Identity, v) -> dict:
         or ident.user_id,
         "company_id": ident.company_id,
         "groups": ident.groups,
+        "roles": ident.roles,
         "auth": ident.auth,
         "skills": v.lines(f"users/{ident.user_id}/skills.txt"),
         "sbirs": v.user_sbirs(ident.user_id),
         "companies": v.user_companies(ident.user_id),
         "in_company": v.in_company(ident, ident.company_id),
+        "verification_status": (prof.get("verification_status") or "pending_manual_review"),
+        "cage_code": prof.get("cage_code"),
     }
 
 

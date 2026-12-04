@@ -43,6 +43,8 @@ def _wire(monkeypatch):
     monkeypatch.setattr(identity.settings, "keycloak_realm", "scout")
     monkeypatch.setattr(identity.settings, "keycloak_audience", "scout-frontend")
     monkeypatch.setattr(identity.settings, "default_company", "anthracite")
+    monkeypatch.setattr(identity.settings, "auth_issuer", "")
+    monkeypatch.setattr(identity.settings, "auth_jwks_url", "")
 
 
 def _base_claims(**over) -> dict:
@@ -101,6 +103,20 @@ def test_bad_signature_rejected():
     with pytest.raises(identity.HTTPException) as e:
         _parse(_issue(_base_claims(), key=other))
     assert e.value.status_code == 401
+
+
+def test_cognito_username_and_groups(monkeypatch):
+    issuer = "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_ABC"
+    monkeypatch.setattr(identity.settings, "auth_issuer", issuer)
+    monkeypatch.setattr(identity.settings, "keycloak_url", "")
+    claims = _base_claims(iss=issuer, groups=[])
+    claims.pop("preferred_username")
+    claims["cognito:username"] = "ken"
+    claims["cognito:groups"] = ["anthracite"]
+    ident = _parse(_issue(claims))
+    assert ident.user_id == "ken"
+    assert ident.company_id == "anthracite"
+    assert "anthracite" in ident.groups
 
 
 def test_company_from_groups_fallback():

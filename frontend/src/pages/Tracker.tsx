@@ -1,3 +1,4 @@
+import { btn, card, cx, empty, kv, pill, row, spinner, spread, subtitle, tab, textMeta, topicTitleCls } from "../ui";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { AnalysisApi, TrackerApi } from "../api";
@@ -104,20 +105,19 @@ export default function Tracker() {
     setRows((prev) => prev.filter((r) => r.id !== id));
   }
 
-  if (loading) return <div className="spinner">Loading tracker…</div>;
+  if (loading) return <div className={spinner}>Loading tracker…</div>;
 
   return (
     <div>
       <h1>Pipeline</h1>
-      <p className="subtitle">
+      <p className={subtitle}>
         Your bid pipeline. Move topics through stages and record outcomes. Lost bids can be improved
         by uploading the debrief in the <Link to="/debriefs">Debriefs</Link> tab.
       </p>
 
       {rows.length === 0 && (
-        <div className="empty">
-          Nothing tracked yet. Add topics from <Link to="/">Inbox</Link> or{" "}
-          <Link to="/browse">Browse</Link>.
+        <div className={empty}>
+          Nothing tracked yet. Add topics from the <Link to="/">Topics</Link> page.
         </div>
       )}
 
@@ -126,26 +126,26 @@ export default function Tracker() {
       {rows.map((r) => {
         const v = verdicts[r.topic_id];
         return (
-        <div className="card" key={r.id}>
-          <div className="row spread">
-            <Link to={`/topic/${r.topic_id}`} className="topic-title">
+        <div className={card} key={r.id}>
+          <div className={cx(row, spread)}>
+            <Link to={`/topic/${r.topic_id}`} className={topicTitleCls}>
               {r.topic_code} — {r.title}
             </Link>
-            <div className="row">
-              <Link to={`/desk/${r.topic_id}`} className="meta">
+            <div className={row}>
+              <Link to={`/desk/${r.topic_id}`} className={textMeta}>
                 group desk →
               </Link>
-              <button className="ghost small danger" onClick={() => remove(r.id)}>
+              <button className={btn({ variant: 'danger', size: 'sm' })} onClick={() => remove(r.id)}>
                 remove
               </button>
             </div>
           </div>
-          <div className="meta" style={{ margin: "4px 0 10px" }}>
+          <div className={textMeta} style={{ margin: "4px 0 10px" }}>
             {r.component} · {r.program} · {r.topic_status}
           </div>
 
           <div
-            className="row spread"
+            className={cx(row, spread)}
             style={{
               alignItems: "center",
               background: "var(--panel-2)",
@@ -154,37 +154,37 @@ export default function Tracker() {
               marginBottom: 10,
             }}
           >
-            <div className="row" style={{ gap: 16, alignItems: "center", flexWrap: "wrap" }}>
+            <div className={row} style={{ gap: 16, alignItems: "center", flexWrap: "wrap" }}>
               {v ? (
                 <>
                   <span>
-                    <span className="kv">Fit</span>{" "}
+                    <span className={kv}>Fit</span>{" "}
                     <strong>{v.fit_score != null ? Math.round(v.fit_score) : "—"}</strong>
-                    <span className="meta">/100</span>
+                    <span className={textMeta}>/100</span>
                   </span>
-                  <span className={`pill ${recClass(v.recommendation)}`}>
+                  <span className={pill(recClass(v.recommendation))}>
                     {v.recommendation || "—"}
                   </span>
                   <span>
-                    <span className="kv">Heavy lift</span>{" "}
+                    <span className={kv}>Heavy lift</span>{" "}
                     <strong style={{ color: liftColor(v.heavy_lift) }}>
                       {v.heavy_lift != null ? v.heavy_lift : "—"}
                     </strong>
-                    <span className="meta">/10</span>
+                    <span className={textMeta}>/10</span>
                   </span>
-                  <span className="pill" style={{ borderColor: liftColor(v.heavy_lift), color: liftColor(v.heavy_lift) }}>
+                  <span className={pill()} style={{ borderColor: liftColor(v.heavy_lift), color: liftColor(v.heavy_lift) }}>
                     {liftLabel(v.heavy_lift)}
                   </span>
-                  <Link to={`/topic/${r.topic_id}`} className="meta">
+                  <Link to={`/topic/${r.topic_id}`} className={textMeta}>
                     view full council →
                   </Link>
                 </>
               ) : (
-                <span className="meta">Not analyzed yet.</span>
+                <span className={textMeta}>Not analyzed yet.</span>
               )}
             </div>
             <button
-              className="small"
+              className={btn({ size: 'sm' })}
               onClick={() => analyze(r)}
               disabled={analyzing === r.topic_id}
             >
@@ -192,8 +192,8 @@ export default function Tracker() {
             </button>
           </div>
 
-          <div className="row">
-            <label className="kv">
+          <div className={row}>
+            <label className={kv}>
               Stage&nbsp;
               <select value={r.status} onChange={(e) => update(r.id, { status: e.target.value })}>
                 {stages.map((s) => (
@@ -203,7 +203,7 @@ export default function Tracker() {
                 ))}
               </select>
             </label>
-            <label className="kv">
+            <label className={kv}>
               Outcome&nbsp;
               <select
                 value={r.outcome || ""}

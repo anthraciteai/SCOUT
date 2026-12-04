@@ -1,0 +1,27 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: scout
+  annotations:
+    # Share one internet-facing ALB with other anthracite.ai apps.
+    kubernetes.io/ingress.class: alb
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/group.name: anthracite-ai
+    alb.ingress.kubernetes.io/group.order: "200"
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    # Replace with the ACM cert that covers anthracite.ai (and www if needed).
+    # alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:us-east-1:ACCOUNT:certificate/UUID
+spec:
+  rules:
+    - host: anthracite.ai
+      http:
+        paths:
+          - path: /Scout
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  name: http

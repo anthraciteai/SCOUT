@@ -81,6 +81,68 @@ def test_score_topic_is_bounded_and_rewards_title_hits():
     assert any("Title mentions" in r for r in reasons)
 
 
+def test_topics_for_reasons_keeps_the_scores_that_look_like_matches():
+    scored = [
+        {"topic_id": "low", "score": 4},
+        {"topic_id": "mid", "score": 9.6},
+        {"topic_id": "top", "score": 21.6},
+        {"topic_id": "edge", "score": 8},
+        {"topic_id": "under", "score": 7.9},
+    ]
+    ids = [item["topic_id"] for item in matcher.topics_for_reasons(scored)]
+    assert ids == ["top", "mid", "edge"]
+
+
+def test_topics_for_reasons_caps_the_gpu_pass():
+    scored = [{"topic_id": str(i), "score": 50 - i} for i in range(20)]
+    assert len(matcher.topics_for_reasons(scored)) == matcher.REASON_LIMIT
+
+
+def test_parse_match_reason_keeps_a_real_sentence_and_verdict():
+    raw = '{"reason": "Vein already does fleet C2, and this topic asks for a common operating picture.", "verdict": "worth a look"}'
+    text = matcher.parse_match_reason(raw)
+    assert "Vein already does fleet C2" in text
+    assert text.endswith("Verdict: worth a look.")
+
+
+def test_parse_match_reason_reads_explanation_and_trailing_verdict():
+    raw = (
+        '{\n  "explanation": "Edge work lines up with the network topic, '
+        'but tactical resilience is not in the profile, so this is a stretch."\n}\n'
+        "Verdict: stretch"
+    )
+    text = matcher.parse_match_reason(raw)
+    assert "Edge work lines up" in text
+    assert text.endswith("Verdict: stretch.")
+
+
+def test_parse_match_reason_unwraps_fenced_match_reason():
+    raw = """```json
+{ "match_reason": "Edge software and Docker line up with tactical edge networks, though tactical resilience is not explicit.", "verdict": "Verdict: worth a look" }
+```"""
+    text = matcher.parse_match_reason(raw)
+    assert text.startswith("Edge software and Docker")
+    assert text.endswith("Verdict: worth a look.")
+    assert "```" not in text
+
+
+def test_parse_match_reason_accepts_plain_sentences():
+    raw = (
+        "Jetson edge AI lines up with the tactical network objective, "
+        "but the topic is really a private 5G stack.\nVerdict: stretch."
+    )
+    text = matcher.parse_match_reason(raw)
+    assert "Jetson edge AI" in text
+    assert text.endswith("Verdict: stretch.")
+
+
+def test_parse_match_reason_rejects_empty_and_stubs():
+    assert matcher.parse_match_reason("") == ""
+    assert matcher.parse_match_reason("{}") == ""
+    assert matcher.parse_match_reason('{"reason": "too short"}') == ""
+    assert matcher.parse_match_reason("not json") == ""
+
+
 def test_score_topic_no_overlap_scores_zero():
     topic = {"topicTitle": "Hypersonic Materials", "objective": "thermal protection"}
     profile = {"keywords": ["payroll", "accounting"], "skills": [], "domains": []}

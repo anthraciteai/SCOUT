@@ -1,3 +1,4 @@
+import { card, cx, empty, row, spinner, spread, textMeta, topicTitleCls } from "../ui";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { GanttApi, type GanttData, type GanttRow } from "../api";
@@ -110,16 +111,16 @@ export default function GanttChart() {
   const ticks = useMemo(() => monthTicks(minMs, maxMs), [minMs, maxMs]);
   const nowPct = markerPct(now, minMs, maxMs);
 
-  if (loading) return <div className="spinner">Loading deadline gantt…</div>;
-  if (error) return <div className="card" style={{ color: "var(--red)" }}>{error}</div>;
+  if (loading) return <div className={spinner}>Loading deadline gantt…</div>;
+  if (error) return <div className={card} style={{ color: "var(--red)" }}>{error}</div>;
   if (rows.length === 0) return null;
 
   return (
-    <div className="card" style={{ padding: 16 }}>
-      <div className="row spread" style={{ marginBottom: 10 }}>
+    <div className={card} style={{ padding: 16 }}>
+      <div className={cx(row, spread)} style={{ marginBottom: 10 }}>
         <div>
           <h2 style={{ margin: 0, fontSize: 18 }}>Deadline gantt</h2>
-          <div className="meta" style={{ marginTop: 2 }}>
+          <div className={textMeta} style={{ marginTop: 2 }}>
             Pre-release → open → close for every tracked topic. Dots are persona
             reviews you've run; the ember dot is the council verdict.
           </div>
@@ -135,7 +136,7 @@ export default function GanttChart() {
           return (
             <div
               key={t.at}
-              className="meta"
+              className={textMeta}
               style={{
                 position: "absolute",
                 left: `${pct}%`,
@@ -188,7 +189,7 @@ function GanttRowView({
       <div style={{ minWidth: 0 }}>
         <Link
           to={`/topic/${row.topic_id}`}
-          className="topic-title"
+          className={topicTitleCls}
           style={{
             display: "block",
             overflow: "hidden",
@@ -200,7 +201,7 @@ function GanttRowView({
         >
           {row.topic_code || row.topic_id}
         </Link>
-        <div className="meta" style={{ fontSize: 11 }}>
+        <div className={textMeta} style={{ fontSize: 11 }}>
           {row.component || "—"} · <StageBadge stage={row.stage} />
         </div>
       </div>
@@ -322,7 +323,7 @@ function GanttRowView({
         )}
       </div>
 
-      <div className="meta" style={{ fontSize: 11, textAlign: "right" }}>
+      <div className={textMeta} style={{ fontSize: 11, textAlign: "right" }}>
         {row.close_ms ? (
           <span title={new Date(row.close_ms).toLocaleString()}>
             close {fmtDate(row.close_ms)}
@@ -353,7 +354,7 @@ function StageBadge({ stage }: { stage: string }) {
 
 function Legend() {
   return (
-    <div className="row" style={{ gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 11 }}>
+    <div className={row} style={{ gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 11 }}>
       <LegendSwatch color="rgba(138, 123, 255, 0.5)" label="pre-release" dashed />
       <LegendSwatch color="rgba(255, 122, 26, 0.6)" label="open window" />
       <LegendSwatch color="var(--red)" label="close" bar />

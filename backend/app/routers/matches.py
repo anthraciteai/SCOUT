@@ -6,16 +6,16 @@ import json
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
-from .. import catalog, jobs, ollama_client
+from .. import catalog, jobs
 from ..db import engine, get_session
 from ..identity import current_identity
-from ..matcher import run_scan, serialize_match
+from ..matcher import explain_match_reason, run_scan, serialize_match
 from ..models import MatchScan, OpportunityMatch, Resume
 from ..resume_service import get_resume_text
+from ..usage_meter import record_event
 from ..vault import get_vault
 
 router = APIRouter(prefix="/api/matches", tags=["matches"])
@@ -209,85 +209,75 @@ async def scan_status():
     return job.public()
 
 
-WHY_SYSTEM = (
-    "You are a matching-explainer. In 3-4 short sentences say WHY this DoD "
-    "SBIR/STTR topic matched this profile. Quote the exact overlapping phrases "
-    "(inside `backticks`) so the reader can trace the signal, mention any "
-    "obvious mismatch or stretch, and end with a single one-line verdict: "
-    "'Verdict: <write today | worth a look | stretch>'. No headings, no lists, "
-    "no fluff — write it like a smart teammate slacking you 'why this'."
-)
+def _profile_from_resume(resume: Optional[Resume]) -> dict:
+    if not resume or not resume.extract_json:
+        return {}
+    try:
+        data = json.loads(resume.extract_json)
+    except json.JSONDecodeError:
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
-@router.post("/{topic_id}/why")
-async def explain_match(topic_id: str, session: Session = Depends(get_session)):
-    """Stream a plain-English explanation of *this* match, using the phrases
-    we already stored on the last scan (topic tags, reasons, resume phrases).
-    Nothing new is computed against DSIP — we just render the trail.
-    """
+@router.post("/{topic_id}/reason")
+async def match_reason(
+    topic_id: str,
+    force: bool = False,
+    session: Session = Depends(get_session),
+):
+    """LLM reason for one match. Re-rank writes these for the top hits;
+    opening a card that doesn't have one yet fills it in and stores it."""
     row = session.exec(
         select(OpportunityMatch).where(OpportunityMatch.topic_id == topic_id)
     ).first()
     if not row:
         raise HTTPException(status_code=404, detail="No cached match for this topic. Run a scan first.")
-
-    scan = session.exec(
-        select(MatchScan).where(MatchScan.resume_id == row.resume_id).order_by(MatchScan.created_at.desc())
-    ).first()
-    resume: Optional[Resume] = session.get(Resume, row.resume_id) if row.resume_id else None
+    if row.llm_reason and not force:
+        return {"topic_id": topic_id, "llm_reason": row.llm_reason}
 
     try:
         reasons = json.loads(row.reasons_json or "[]")
     except json.JSONDecodeError:
         reasons = []
     try:
-        topic_phrases = json.loads(row.tags_json or "[]")
+        phrases = json.loads(row.tags_json or "[]")
     except json.JSONDecodeError:
-        topic_phrases = []
+        phrases = []
     try:
-        raw = json.loads(row.raw_json or "{}")
+        topic = json.loads(row.raw_json or "{}")
     except json.JSONDecodeError:
-        raw = {}
-    profile: dict = {}
-    if resume and resume.extract_json:
-        try:
-            profile = json.loads(resume.extract_json)
-        except json.JSONDecodeError:
-            profile = {}
-    resume_phrases = list(
-        (profile.get("phrases") or [])
-        + (profile.get("keywords") or [])
-        + (profile.get("skills") or [])
-    )[:24]
-
-    ident = current_identity()
-    company_phrases: list = []
-    if ident:
-        try:
-            pack = get_vault().read_json(get_vault().company_tags_key(ident.company_id)) or {}
-            company_phrases = list(pack.get("phrases") or [])[:16]
-        except Exception:
-            company_phrases = []
-
-    title = row.title or raw.get("topicTitle") or raw.get("title") or row.topic_code
-    prompt = (
-        f"TOPIC: {row.topic_code} — {title}\n"
-        f"COMPONENT: {row.component or ''} · PROGRAM: {row.program or ''}\n"
-        f"SCORE: {row.score}\n"
-        f"REASONS_ON_FILE: {reasons}\n"
-        f"TOPIC_PHRASES (from scout tagger): {topic_phrases[:16]}\n"
-        f"THIS PERSON'S RESUME PHRASES: {resume_phrases}\n"
-        f"THEIR COMPANY PACK PHRASES: {company_phrases}\n"
-        f"SCAN CONTEXT: {(scan.model if scan else '') or 'local'}\n\n"
-        "Explain WHY this matched. Cite the phrases that overlap in backticks, "
-        "note any mismatch, end with 'Verdict: …'."
+        topic = {}
+    if not isinstance(topic, dict):
+        topic = {}
+    resume: Optional[Resume] = session.get(Resume, row.resume_id) if row.resume_id else None
+    reason = await explain_match_reason(
+        {
+            "topic": topic,
+            "topic_id": row.topic_id,
+            "score": row.score,
+            "reasons": reasons if isinstance(reasons, list) else [],
+            "phrases": phrases if isinstance(phrases, list) else [],
+        },
+        _profile_from_resume(resume),
     )
-
-    async def gen():
-        async for chunk in ollama_client.chat_stream(WHY_SYSTEM, prompt, temperature=0.2):
-            yield chunk
-
-    return StreamingResponse(gen(), media_type="text/plain; charset=utf-8")
+    if not reason:
+        raise HTTPException(
+            status_code=502,
+            detail="The model did not return a reason. The keyword tags on the card are still the overlap.",
+        )
+    row.llm_reason = reason
+    session.add(row)
+    session.commit()
+    ident = current_identity()
+    if ident:
+        record_event(
+            op="reason",
+            company_id=ident.company_id,
+            user_id=ident.user_id,
+            topic_id=topic_id,
+            meta={"force": force, "score": row.score},
+        )
+    return {"topic_id": topic_id, "llm_reason": reason}
 
 
 @router.get("/rerank/options")

@@ -1,3 +1,4 @@
+import { card, cx, layout, row, spread, textMeta } from "../ui";
 import { useMemo } from "react";
 import {
   Bar,
@@ -35,10 +36,10 @@ export default function ComponentBreakdown({
   if (!data.length) return null;
 
   return (
-    <div className="card" style={{ marginBottom: 12 }}>
-      <div className="row spread" style={{ alignItems: "baseline", marginBottom: 6 }}>
+    <div className={card} style={{ marginBottom: 12 }}>
+      <div className={cx(row, spread)} style={{ alignItems: "baseline", marginBottom: 6 }}>
         <h3 style={{ margin: 0 }}>What's on the wire</h3>
-        <span className="meta">
+        <span className={textMeta}>
           {topics.length} topics · top {data.length} components
         </span>
       </div>

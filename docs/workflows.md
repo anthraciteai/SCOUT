@@ -27,7 +27,7 @@ one — the overview here, then a zoom-in for sources (§3) and the topic worksp
 - Together these form the **capability text** used to score fit and run the Council. If no
   resume is on file, SCOUT seeds an Anthracite capabilities pack so ranking still works.
 
-## 3. Inbox ranking (automatic, cheap)
+## 3. Topics ranking (automatic, cheap)
 
 Where topics come from — DSIP is live today; other sources plug into the same
 normalizer (dashed = planned):
@@ -38,9 +38,13 @@ normalizer (dashed = planned):
 2. Queries open + pre-release **DSIP** topics (public API, proxied).
 3. Ranks by keyword/embedding overlap — **score high-to-low, not a cutoff** (anyone can bid
    anything).
-4. The Inbox shows ranked cards, a match breakdown, and the Opportunity map scatter.
+4. On **Re-rank from resume**, the model writes a short **`llm_reason`** for the topics that
+   clear the noise floor (see [`matching.md`](matching.md)).
+5. Topics (Matched tab) shows ranked cards, filters (release / dates / score / keyword), a
+   match breakdown, and the Opportunity map. Opening a card shows why it matched. Catalog
+   tab searches the local DSIP cache; Fresh pull is in the header.
 
-No LLM council here — this runs on a timer and after login, and it's safe to run often.
+No Council here. Ranking is safe to run often; the reason pass is a few serial LLM calls.
 
 ## 4. Dig into one topic (Workspace)
 

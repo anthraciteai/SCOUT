@@ -32,6 +32,7 @@ class Identity:
     company_id: str
     display_name: str
     groups: list[str] = field(default_factory=list)
+    roles: list[str] = field(default_factory=list)
     auth: str = "stub"  # stub | keycloak | disabled
 
 
@@ -58,6 +59,7 @@ def issue_token(ident: Identity, ttl: int = 60 * 60 * 24 * 14) -> str:
         "c": ident.company_id,
         "n": ident.display_name,
         "g": ident.groups,
+        "r": ident.roles,
         "exp": int(time.time()) + ttl,
     }
     body = _b64(json.dumps(payload, separators=(",", ":")).encode())
@@ -87,6 +89,7 @@ def parse_stub_token(token: str) -> Identity:
         company_id=str(payload.get("c") or "anthracite"),
         display_name=str(payload.get("n") or payload["u"]),
         groups=list(payload.get("g") or []),
+        roles=list(payload.get("r") or []),
         auth="stub",
     )
 
@@ -102,6 +105,9 @@ _jwk_url: str = ""
 
 
 def _jwks_url() -> str:
+    explicit = (settings.auth_jwks_url or "").strip()
+    if explicit:
+        return explicit
     base = settings.keycloak_url.rstrip("/")
     return f"{base}/realms/{settings.keycloak_realm}/protocol/openid-connect/certs"
 
@@ -120,6 +126,9 @@ def _get_jwk_client():
 
 def _expected_issuers() -> list[str]:
     out: list[str] = []
+    issuer = (settings.auth_issuer or "").rstrip("/")
+    if issuer:
+        out.append(issuer)
     for base in (settings.keycloak_url, settings.keycloak_public_url):
         b = (base or "").rstrip("/")
         if b:
@@ -146,23 +155,83 @@ def _check_audience(claims: dict[str, Any]) -> None:
     raise HTTPException(status_code=401, detail="Token audience mismatch")
 
 
-def _company_from_groups(groups: list[str]) -> str:
+_ROLE_NAMES = {
+    "master",
+    "user_master",
+    "super_admin",
+    "capture",
+}
+
+
+def _company_from_groups(groups: list[str], claims: dict[str, Any]) -> str:
+    for key in ("company_id", "company", "tenant", "org"):
+        val = str(claims.get(key) or "").strip().lower()
+        if val:
+            return val
     for g in groups:
-        if g and g != "capture":
-            return g
+        raw = (g or "").strip().lstrip("/").lower()
+        if not raw or raw in _ROLE_NAMES:
+            continue
+        if raw.startswith("company:"):
+            return raw.split(":", 1)[1].strip() or settings.default_company
+        if "/" in raw:
+            head = raw.split("/", 1)[0].strip()
+            if head and head not in _ROLE_NAMES:
+                return head
+        if raw not in _ROLE_NAMES:
+            return raw
     return settings.default_company
 
 
+def _collect_roles(claims: dict[str, Any], groups: list[str], user_id: str) -> list[str]:
+    out: set[str] = set()
+    for g in groups:
+        name = str(g).strip().lstrip("/")
+        if not name:
+            continue
+        low = name.lower().replace("-", "_")
+        if low in _ROLE_NAMES:
+            out.add(low)
+        if low.startswith("role:"):
+            out.add(low.split(":", 1)[1].strip())
+    realm = claims.get("realm_access") or {}
+    if isinstance(realm, dict):
+        for r in realm.get("roles") or []:
+            rr = str(r).strip().lower().replace("-", "_")
+            if rr:
+                out.add(rr)
+    access = claims.get("resource_access") or {}
+    if isinstance(access, dict):
+        for _, spec in access.items():
+            if isinstance(spec, dict):
+                for r in spec.get("roles") or []:
+                    rr = str(r).strip().lower().replace("-", "_")
+                    if rr:
+                        out.add(rr)
+    if user_id.lower() in {x.lower() for x in settings.scout_owner_list}:
+        out.add("super_admin")
+    return sorted(out)
+
+
 def _identity_from_claims(claims: dict[str, Any], auth: str) -> Identity:
-    uid = claims.get("preferred_username") or claims.get("sub")
+    uid = (
+        claims.get("preferred_username")
+        or claims.get("cognito:username")
+        or claims.get("username")
+        or claims.get("email")
+        or claims.get("sub")
+    )
     if not uid:
         raise HTTPException(status_code=401, detail="Token has no username")
     groups = [str(g).lstrip("/") for g in (claims.get("groups") or [])]
+    groups += [str(g).lstrip("/") for g in (claims.get("cognito:groups") or [])]
+    roles = _collect_roles(claims, groups, str(uid))
     return Identity(
         user_id=str(uid),
-        company_id=_company_from_groups(groups),
+        company_id=_company_from_groups(groups, claims),
         display_name=str(claims.get("name") or uid),
         groups=groups or ["capture"],
+        roles=roles,
         auth=auth,
     )
 
@@ -235,6 +304,52 @@ async def optional_identity(
         return await get_identity(authorization=authorization)
     except HTTPException:
         return None
+
+
+def is_admin(ident: Optional["Identity"]) -> bool:
+    """Curators of the GLOBAL artifact store. In dev (auth disabled) with no
+    explicit allow-list, everyone is an admin; otherwise the user_id must be in
+    SCOUT_ADMINS."""
+    admins = settings.scout_admin_list
+    if not admins:
+        return settings.auth_disabled
+    if ident and ("super_admin" in {r.lower() for r in ident.roles}):
+        return True
+    return bool(ident and ident.user_id in admins)
+
+
+def has_role(ident: Optional["Identity"], role: str) -> bool:
+    if not ident:
+        return False
+    want = role.strip().lower().replace("-", "_")
+    have = {r.lower().replace("-", "_") for r in (ident.roles or [])}
+    return want in have
+
+
+def can_master_override(ident: Optional["Identity"]) -> bool:
+    if not ident:
+        return False
+    # Policy: score-gate overrides are Keycloak-only.
+    if not settings.keycloak_url or ident.auth != "keycloak":
+        return False
+    return has_role(ident, "super_admin") or has_role(ident, "master") or has_role(ident, "user_master")
+
+
+async def require_admin(
+    authorization: Optional[str] = Header(default=None),
+) -> "Identity":
+    ident = await identity_from_bearer(authorization)
+    if ident is None and settings.auth_disabled:
+        ident = Identity(
+            user_id="dev",
+            company_id=settings.default_company,
+            display_name="Dev",
+            groups=["capture"],
+            auth="disabled",
+        )
+    if not is_admin(ident):
+        raise HTTPException(status_code=403, detail="Admin only")
+    return ident  # type: ignore[return-value]
 
 
 async def bind_identity_middleware(request: Request, call_next):

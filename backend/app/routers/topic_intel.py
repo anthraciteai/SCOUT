@@ -24,6 +24,7 @@ from fastapi import APIRouter, HTTPException, Query
 from .. import agents, docling_service, dsip, jobs, matcher, ollama_client
 from ..config import settings
 from ..identity import current_identity
+from ..usage_meter import record_event
 from ..vault import get_vault
 
 router = APIRouter(prefix="/api/topics", tags=["topic-intel"])
@@ -33,13 +34,14 @@ router = APIRouter(prefix="/api/topics", tags=["topic-intel"])
 #
 # Everything lives in the org vault (disk today, S3/SeaweedFS in prod):
 #
+#   sbirs/{id}/source/topic.pdf       SHARED  — official PDF bytes (one per topic)
 #   sbirs/{id}/intel/text.json        SHARED  — OCR, identical for everyone
 #   sbirs/{id}/intel/summary.json     SHARED  — LLM summary, computed once
 #   sbir/{id}/{company}/users/{uid}/fit.json  PER-USER — scored vs your resume
 #
-# text/summary are topic-intrinsic, so a single compute is reused across every
-# group and org (big token savings). A fit is private: it is keyed by the
-# caller's verified identity and read back only for that same person.
+# PDF / text / summary are topic-intrinsic, so a single compute is reused across
+# every group and org (big token + DSIP savings). A fit is private: it is keyed
+# by the caller's verified identity and read back only for that same person.
 
 def _safe_ident(value: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.:-]", "_", value or "")[:80] or "shared"
@@ -154,6 +156,26 @@ async def _details_text(topic_id: str) -> str:
     return "\n".join(uniq).strip()
 
 
+async def ensure_topic_pdf(topic_id: str, *, force: bool = False) -> bytes:
+    """Return official PDF bytes, vault-cached under ``source/topic.pdf``.
+
+    Scalable: one object per topic on disk/S3 (not RAM). Download + OCR + the
+    Master iframe all share the same key so DSIP is hit at most once per topic
+    until ``force``.
+    """
+    v = get_vault()
+    key = v.source_pdf_key(topic_id)
+    if not force:
+        cached = v.read_bytes(key)
+        if cached:
+            return cached
+    resp = await dsip.get_bytes(f"/topics/{topic_id}/download/PDF")
+    data = resp.content if resp else b""
+    if data:
+        v.write_bytes(key, data)
+    return data
+
+
 async def _ensure_text(topic_id: str, force: bool = False) -> dict[str, Any]:
     if not force:
         cached = _read_shared(topic_id, "text")
@@ -165,8 +187,7 @@ async def _ensure_text(topic_id: str, force: bool = False) -> dict[str, Any]:
     # Primary: the official solicitation PDF, OCR'd by Docling.
     jobs.progress("Downloading & reading the solicitation PDF (OCR)…", 15)
     try:
-        resp = await dsip.get_bytes(f"/topics/{topic_id}/download/PDF")
-        data = resp.content if resp else b""
+        data = await ensure_topic_pdf(topic_id, force=force)
         if data:
             text = await asyncio.to_thread(
                 docling_service.extract_text, f"topic_{topic_id}.pdf", data
@@ -374,10 +395,62 @@ async def _fit(topic_id: str, force: bool = False) -> dict[str, Any]:
         "gaps": [str(g) for g in (data.get("gaps") or [])][:8],
     }
     _write_fit(topic_id, company_id, user_id, payload)
+    if ident:
+        record_event(
+            op="fit",
+            company_id=company_id,
+            user_id=user_id,
+            topic_id=topic_id,
+            model=model,
+            meta={"overall_fit": overall, "recommendation": payload.get("recommendation")},
+        )
     return payload
 
 
 # ---- routes ------------------------------------------------------------
+
+@router.get("/{topic_id}/intel")
+async def topic_intel_status(topic_id: str):
+    """Vault cache map for this topic — no OCR, no LLM.
+
+    Lets the UI show what User A already paid for (shared OCR + summary) vs what
+    still needs a model call. Fit is per-caller only.
+    """
+    text = _read_shared(topic_id, "text")
+    summary = _read_shared(topic_id, "summary")
+    cid, uid = _ident_key()
+    fit = _read_fit(topic_id, cid, uid)
+    model = settings.ollama_model
+    try:
+        model = await ollama_client.resolve_model()
+    except Exception:
+        pass
+    return {
+        "topic_id": topic_id,
+        "storage": settings.storage_backend_name,
+        "storage_endpoint": settings.storage_endpoint or None,
+        "model": model,
+        "text": {
+            "cached": bool(text),
+            "chars": (text or {}).get("chars"),
+            "source": (text or {}).get("source"),
+            "cached_at": (text or {}).get("cached_at"),
+        },
+        "summary": {
+            "cached": bool(summary),
+            "model": (summary or {}).get("model"),
+            "cached_at": (summary or {}).get("cached_at"),
+            "requirements": len((summary or {}).get("requirements") or []) if summary else 0,
+        },
+        "fit": {
+            "cached": bool(fit),
+            "overall_fit": (fit or {}).get("overall_fit"),
+            "recommendation": (fit or {}).get("recommendation"),
+            "model": (fit or {}).get("model"),
+            "scope": {"company_id": cid, "user_id": uid},
+        },
+    }
+
 
 @router.get("/{topic_id}/text")
 async def topic_text(topic_id: str, force: bool = Query(False)):
@@ -387,6 +460,25 @@ async def topic_text(topic_id: str, force: bool = Query(False)):
         raise
     except httpx.HTTPError as e:
         raise HTTPException(status_code=502, detail=f"DSIP download failed: {e}") from e
+
+
+# Global, solicitation-intrinsic agents. Their published output is shared by
+# everyone and mirrored to a flat key, so this read is cache-only (no model
+# call, no re-prompt) — exactly what keeps 1000 users from re-asking.
+_GLOBAL_AGENTS = ("objectives", "program_office")
+
+
+@router.get("/{topic_id}/agents")
+async def topic_agents(topic_id: str):
+    """Published global agent outputs for a topic (objectives + program office).
+
+    Returns the currently published version of each, or null if Scout has not
+    generated/published it yet. Generation + review happens in the MASTER UI."""
+    v = get_vault()
+    out: dict[str, Any] = {}
+    for name in _GLOBAL_AGENTS:
+        out[name] = v.read_json(v.agent_response_key(topic_id, name))
+    return {"topic_id": topic_id, "agents": out}
 
 
 def _fit_owner(topic_id: str) -> str:

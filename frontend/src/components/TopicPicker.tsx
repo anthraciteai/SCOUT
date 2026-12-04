@@ -1,8 +1,9 @@
+import { btn, card, cx, grow, pill, row, spread, textMeta, topicTitleCls } from "../ui";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { TopicsApi } from "../api";
 import type { Topic } from "../types";
-import { topicCode, topicTitle, statusClass } from "../pages/Browse";
+import { topicCode, topicTitle, statusClass } from "../lib/topicDisplay";
 
 interface Props {
   value: string;
@@ -101,9 +102,9 @@ export default function TopicPicker({ value, onChange }: Props) {
 
   return (
     <div>
-      <div className="row">
+      <div className={row}>
         <input
-          className="grow"
+          className={grow}
           value={id}
           onChange={(e) => setId(e.target.value)}
           onKeyDown={(e) => {
@@ -114,53 +115,53 @@ export default function TopicPicker({ value, onChange }: Props) {
           }}
           placeholder="Link a topic: paste topic ID (e.g. 1d12a337…_86654)"
         />
-        <button className="ghost" type="button" onClick={() => lookup(id)} disabled={state === "loading"}>
+        <button className={btn({ variant: 'ghost' })} type="button" onClick={() => lookup(id)} disabled={state === "loading"}>
           {state === "loading" ? "Looking up…" : "Look up"}
         </button>
-        <button className="ghost" type="button" onClick={() => setShowSearch((s) => !s)}>
+        <button className={btn({ variant: 'ghost' })} type="button" onClick={() => setShowSearch((s) => !s)}>
           {showSearch ? "Hide search" : "Search by text"}
         </button>
         {(resolved || id) && (
-          <button className="ghost small" type="button" onClick={clear}>
+          <button className={btn({ variant: 'ghost', size: 'sm' })} type="button" onClick={clear}>
             clear
           </button>
         )}
       </div>
 
       {state === "error" && (
-        <div className="meta" style={{ color: "var(--red)", marginTop: 6 }}>
+        <div className={textMeta} style={{ color: "var(--red)", marginTop: 6 }}>
           No topic found for that ID.
         </div>
       )}
 
       {resolved && state === "ok" && (
         <div
-          className="card"
+          className={card}
           style={{ marginTop: 8, padding: 10, background: "var(--panel-2)" }}
         >
-          <div className="row spread">
+          <div className={cx(row, spread)}>
             <Link
               to={`/topic/${resolved.topicId}`}
               state={{ topic: resolved }}
-              className="topic-title"
+              className={topicTitleCls}
             >
               ✓ {label(resolved)}
             </Link>
             {resolved.topicStatus && (
-              <span className={`pill ${statusClass(resolved.topicStatus)}`}>
+              <span className={pill(statusClass(resolved.topicStatus))}>
                 {resolved.topicStatus}
               </span>
             )}
           </div>
           {(resolved.component || resolved.solicitationTitle) && (
-            <div className="meta" style={{ marginTop: 4 }}>
+            <div className={textMeta} style={{ marginTop: 4 }}>
               {[resolved.component, resolved.program, resolved.solicitationTitle]
                 .filter(Boolean)
                 .join(" · ")}
             </div>
           )}
           {snippet(resolved) && (
-            <div className="meta" style={{ marginTop: 4 }}>
+            <div className={textMeta} style={{ marginTop: 4 }}>
               {snippet(resolved)}
             </div>
           )}
@@ -168,10 +169,10 @@ export default function TopicPicker({ value, onChange }: Props) {
       )}
 
       {showSearch && (
-        <div className="card" style={{ marginTop: 8, padding: 10 }}>
-          <div className="row">
+        <div className={card} style={{ marginTop: 8, padding: 10 }}>
+          <div className={row}>
             <input
-              className="grow"
+              className={grow}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => {
@@ -186,15 +187,15 @@ export default function TopicPicker({ value, onChange }: Props) {
               {searching ? "Searching…" : "Search"}
             </button>
           </div>
-          <div className="meta" style={{ marginTop: 6 }}>
+          <div className={textMeta} style={{ marginTop: 6 }}>
             Searches all topics (open and closed) so you can link older solicitations.
           </div>
           {results.map((t) => (
-            <div key={t.topicId} className="row spread" style={{ padding: "6px 0" }}>
+            <div key={t.topicId} className={cx(row, spread)} style={{ padding: "6px 0" }}>
               <span style={{ fontSize: 13 }}>
                 {topicCode(t)} — {topicTitle(t)}
               </span>
-              <button className="ghost small" type="button" onClick={() => pick(t)}>
+              <button className={btn({ variant: 'ghost', size: 'sm' })} type="button" onClick={() => pick(t)}>
                 use
               </button>
             </div>

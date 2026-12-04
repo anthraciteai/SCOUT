@@ -66,8 +66,12 @@ def _assert_company(ident: Identity, company_id: Optional[str] = None) -> str:
 def company(ident: Identity = Depends(get_identity), company_id: Optional[str] = None):
     v = get_vault()
     cid = _assert_company(ident, company_id)
+    prof = v.read_json(f"companies/{cid}/profile.json") or {}
     return {
         "company_id": cid,
+        "company_name": prof.get("company_name") or cid,
+        "cage_code": prof.get("cage_code"),
+        "verification_status": prof.get("verification_status") or "pending_manual_review",
         "mission": v.read_text(f"companies/{cid}/mission.txt"),
         "products": v.read_text(f"companies/{cid}/products.md"),
         "employees": v.roster(cid),

@@ -149,18 +149,25 @@ def fallback_phrases(topic: dict[str, Any]) -> dict[str, Any]:
     return {"phrases": cleaned, "kinds": {}, "source": "fallback"}
 
 
-async def extract_phrases(topic: dict[str, Any]) -> dict[str, Any]:
+async def extract_phrases(topic: dict[str, Any], full_text: str = "") -> dict[str, Any]:
     obj = _strip_html(str(topic.get("objective") or topic.get("topicObjective") or ""))
     desc = _strip_html(str(topic.get("description") or topic.get("topicDescription") or ""))
     title = str(topic.get("topicTitle") or topic.get("title") or "")
-    if len(obj) + len(desc) < 80:
+    body = _strip_html(str(full_text or "")).strip()
+    # Prefer the full OCR'd solicitation when we have it: it carries tech areas,
+    # modernization priorities, phases, requirements and buried capability terms
+    # that the DSIP objective/description JSON omits. Fall back to the JSON body.
+    if len(body) >= 200:
+        src_block = f"FULL SOLICITATION TEXT (OCR of the official PDF):\n{body[:9000]}"
+    elif len(obj) + len(desc) >= 80:
+        src_block = f"OBJECTIVE:\n{obj[:2500]}\n\nDESCRIPTION:\n{desc[:3500]}"
+    else:
         return fallback_phrases(topic)
     prompt = (
         f"TITLE: {title}\n"
         f"COMPONENT: {topic.get('component') or ''}\n"
         f"DSIP KEYWORDS: {topic.get('keywords') or ''}\n"
-        f"OBJECTIVE:\n{obj[:2500]}\n\n"
-        f"DESCRIPTION:\n{desc[:3500]}\n\n"
+        f"{src_block}\n\n"
         "Respond with ONLY the JSON described."
     )
     try:
@@ -284,6 +291,82 @@ def write_company_tags(company_id: str, tags: dict[str, Any]) -> None:
 
     v = get_vault()
     v.write_json(v.company_tags_key(company_id), _tag_pack(tags))
+
+
+async def retag_topic(topic_id: str) -> tuple[dict[str, Any], str]:
+    """Re-extract phrases for one topic from its full OCR text. Returns the
+    tag pack and the LLM model that produced it. Does NOT publish — the caller
+    (curation) stages it as a version."""
+    from .db import engine
+    from .routers import topic_intel
+
+    with Session(engine) as session:
+        row = session.get(TopicIndex, topic_id)
+        try:
+            topic = json.loads(row.raw_json) if row and row.raw_json else {}
+        except json.JSONDecodeError:
+            topic = {}
+    topic.setdefault("topicId", topic_id)
+    full_text = ""
+    try:
+        tx = await topic_intel._ensure_text(topic_id)
+        full_text = (tx.get("text") or "").strip()
+    except Exception:
+        full_text = ""
+    tags = await extract_phrases(topic, full_text=full_text)
+    tags["dsip_keywords"] = topic.get("keywords") or ""
+    model = settings.ollama_model
+    try:
+        model = await ollama_client.resolve_model()
+    except Exception:
+        pass
+    return _tag_pack(tags, {"topic_id": topic_id}), model
+
+
+async def run_topic_agent(
+    topic_id: str, agent: str, *, feedback: str = ""
+) -> tuple[dict[str, Any], str]:
+    """Run a GLOBAL solicitation-intrinsic agent (objectives / program_office)
+    over one topic's full OCR text. Returns (result, model). Does NOT publish —
+    the caller (curation) stages it as a version. ``feedback`` is curator notes
+    for THIS run only — never applied to other model namespaces."""
+    from .db import engine
+    from .routers import topic_intel
+
+    with Session(engine) as session:
+        row = session.get(TopicIndex, topic_id)
+        code = row.topic_code if row else ""
+        title = row.title if row else ""
+    header = f"Topic {code}: {title}\n\n" if (code or title) else ""
+    body = ""
+    try:
+        tx = await topic_intel._ensure_text(topic_id)
+        body = (tx.get("text") or "").strip()
+    except Exception:
+        body = ""
+    model = settings.ollama_model
+    try:
+        model = await ollama_client.resolve_model()
+    except Exception:
+        pass
+    result = await agents.run_global_agent(
+        agent, header + body, model=model, feedback=feedback
+    )
+    return result, model
+
+
+def apply_published_tags(topic_id: str, tags: dict[str, Any]) -> None:
+    """Make a curated tag pack the live one: legacy vault key + SQLite hot row."""
+    from .db import engine
+
+    write_topic_tags(topic_id, tags)
+    with Session(engine) as session:
+        row = session.get(TopicIndex, topic_id)
+        if row:
+            row.tags_json = json.dumps({"phrases": tags.get("phrases") or [], "kinds": tags.get("kinds") or {}})
+            row.indexed_at = datetime.utcnow()
+            session.add(row)
+            session.commit()
 
 
 def write_resume_tags(user_id: str, tags: dict[str, Any], text: str, kind: str = "me") -> str:
@@ -509,11 +592,26 @@ async def _enrich(topic: dict[str, Any]) -> tuple[dict[str, Any], Optional[list[
                 merged = {**merged, **inner}
         except Exception:
             pass
-    tags = await extract_phrases(merged)
+    # Full solicitation text: Docling OCR of the official PDF (DSIP-JSON fallback
+    # lives inside _ensure_text). This is the "extract every word" step — the LLM
+    # tagger reads the whole document, not just the DSIP objective/description.
+    full_text = ""
+    if tid:
+        try:
+            from .routers import topic_intel  # lazy: avoid import cycle
+
+            tx = await topic_intel._ensure_text(tid)
+            full_text = (tx.get("text") or "").strip()
+        except Exception:
+            full_text = ""
+    tags = await extract_phrases(merged, full_text=full_text)
     tags["dsip_keywords"] = merged.get("keywords") or ""
-    vec = await ollama_client.embed(
-        embed_text(tags.get("phrases") or [], str(merged.get("topicTitle") or merged.get("title") or ""))
-    )
+    title = str(merged.get("topicTitle") or merged.get("title") or "")
+    # Embed the whole solicitation when we OCR'd it (semantic signal over the real
+    # document), falling back to the phrase+title bag when there's no PDF text.
+    body = _strip_html(full_text).strip()
+    embed_src = f"{title}\n{body[:6000]}" if len(body) >= 200 else embed_text(tags.get("phrases") or [], title)
+    vec = await ollama_client.embed(embed_src)
     return tags, vec, merged
 
 
@@ -526,13 +624,23 @@ def _enrich_cap(enrich_limit: Optional[int]) -> int:
 
 
 async def refresh_catalog(
-    session: Session, *, force: bool = False, enrich_limit: Optional[int] = None
+    session: Session,
+    *,
+    force: bool = False,
+    enrich_limit: Optional[int] = None,
+    skip_existing: bool = False,
 ) -> dict[str, Any]:
+    """Pull the open DSIP window into TopicIndex.
+
+    skip_existing=True (Fresh pull): insert brand-new topic ids only. Never
+    rewrite tags/raw/fingerprint for a row that is already on disk.
+    """
     summaries, pages = await paginate_open_window()
     cap = _enrich_cap(enrich_limit)
     listed = 0
     new_topics = 0
     reused = 0
+    skipped = 0
     enriched_n = 0
     newest = 0
     open_ids: list[str] = []
@@ -549,6 +657,13 @@ async def refresh_catalog(
             newest = open_ms
         row = session.get(TopicIndex, tid)
         meta = _row_from_summary(topic, fp)
+
+        # Fresh pull: leave anything already indexed alone.
+        if row is not None and skip_existing:
+            skipped += 1
+            reused += 1
+            continue
+
         if row is None:
             new_topics += 1
             row = TopicIndex(topic_id=tid, first_seen_at=datetime.utcnow())
@@ -624,7 +739,10 @@ async def refresh_catalog(
     session.add(pass_row)
     session.commit()
     session.refresh(pass_row)
-    return serialize_pass(pass_row, open_ids=open_ids)
+    out = serialize_pass(pass_row, open_ids=open_ids)
+    out["skipped"] = skipped
+    out["skip_existing"] = skip_existing
+    return out
 
 
 def serialize_pass(row: CatalogPass, open_ids: Optional[list[str]] = None) -> dict[str, Any]:

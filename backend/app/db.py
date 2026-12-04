@@ -1,5 +1,6 @@
 import os
-from sqlalchemy import inspect, text
+
+from sqlalchemy import event, inspect, text
 from sqlmodel import SQLModel, Session, create_engine
 
 from .config import settings
@@ -7,11 +8,26 @@ from .config import settings
 os.makedirs(settings.data_dir, exist_ok=True)
 os.makedirs(os.path.join(settings.data_dir, "uploads"), exist_ok=True)
 
+_sqlite = settings.database_url.startswith("sqlite")
 engine = create_engine(
     settings.database_url,
     echo=False,
-    connect_args={"check_same_thread": False},
+    connect_args={"check_same_thread": False, "timeout": 30} if _sqlite else {},
+    pool_pre_ping=not _sqlite,
 )
+
+
+if _sqlite:
+
+    @event.listens_for(engine, "connect")
+    def _sqlite_concurrent(dbapi_conn, _record) -> None:
+        # WAL lets one writer and many readers proceed together, so a scan
+        # does not block everyone else's page loads.
+        cur = dbapi_conn.cursor()
+        cur.execute("PRAGMA journal_mode=WAL")
+        cur.execute("PRAGMA busy_timeout=5000")
+        cur.execute("PRAGMA synchronous=NORMAL")
+        cur.close()
 
 
 def _auto_migrate() -> None:

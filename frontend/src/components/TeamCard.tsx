@@ -1,3 +1,4 @@
+import { stream } from "../ui";
 import type { TeamRecommendation } from "../types";
 import { asText, asList } from "./agentWorkspace";
 import ErrorBoundary from "./ErrorBoundary";
@@ -7,7 +8,7 @@ const AMBER = "#c98b3a";
 function TeamCardInner({ rec }: { rec: TeamRecommendation }) {
   if (!rec) return null;
   if (rec.raw && !rec.roles_to_add && !rec.gaps) {
-    return <pre className="stream">{asText(rec.raw)}</pre>;
+    return <pre className={stream}>{asText(rec.raw)}</pre>;
   }
 
   const covered = asList(rec.covered_by_you);

@@ -1,3 +1,4 @@
+import { btn, card, cx, empty, kv, pill, row, spinner, spread, stream, subtitle, tagCls, textMeta, topicTitleCls } from "../ui";
 import { Fragment, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { OrgApi, type ProductProfile } from "../api";
@@ -259,23 +260,37 @@ export default function Org() {
     load().catch(() => {});
   }, []);
 
-  if (!co) return <div className="spinner">Loading org…</div>;
+  if (!co) return <div className={spinner}>Loading org…</div>;
 
   return (
     <div>
       <h1>{co.company_id}</h1>
-      <p className="subtitle">
+      <p className={subtitle}>
         Signed in as <strong>{user?.display_name || user?.user_id}</strong>. Company mission and
         Personal drafts stay under your user folder. Approach overlap on a topic is
         flagged on the group desk without sharing private prose.
       </p>
+      {user?.roles?.length ? (
+        <div className={textMeta} style={{ marginBottom: 10 }}>
+          roles: {user.roles.join(", ")}
+        </div>
+      ) : null}
+      {co.verification_status && co.verification_status !== "verified" && (
+        <div
+          className={card}
+          style={{ borderColor: "var(--accent)", background: "rgba(255,190,90,0.08)" }}
+        >
+          <strong>Verification pending:</strong> CAGE {co.cage_code || "—"} is{" "}
+          <code>{co.verification_status}</code>. Manual review + Keycloak role assignment required for full privileged access.
+        </div>
+      )}
 
-      <div className="card">
+      <div className={card}>
         <h2 style={{ marginTop: 0 }}>Mission</h2>
         <textarea rows={5} value={mission} onChange={(e) => setMission(e.target.value)} />
         <div style={{ marginTop: 8 }}>
           <button
-            className="ghost"
+            className={btn({ variant: 'ghost' })}
             onClick={async () => {
               await OrgApi.saveMission(mission);
               toast("Mission saved for the org");
@@ -286,24 +301,24 @@ export default function Org() {
         </div>
       </div>
 
-      <div className="card">
-        <div className="row spread" style={{ alignItems: "baseline" }}>
+      <div className={card}>
+        <div className={cx(row, spread)} style={{ alignItems: "baseline" }}>
           <div>
             <h2 style={{ margin: 0 }}>Products</h2>
-            <p className="meta" style={{ marginTop: 4, maxWidth: 680 }}>
+            <p className={textMeta} style={{ marginTop: 4, maxWidth: 680 }}>
               Give each product a <strong>build prompt</strong> — what kind of SBIR/STTR work fits
               it and what to look for — plus keywords. Scout folds these into matching so it finds
               topics that fit <em>each</em> product. This is how a new org tunes Scout to its own
               lineup.
             </p>
           </div>
-          <button className="small" onClick={addProduct}>
+          <button className={btn({ size: 'sm' })} onClick={addProduct}>
             + Add product
           </button>
         </div>
 
         {products.length === 0 && (
-          <div className="empty" style={{ marginTop: 10 }}>
+          <div className={empty} style={{ marginTop: 10 }}>
             No products yet. Add one — e.g. name “VEIN”, a one-line summary, then a build prompt
             like “Fits C2 / common-operating-picture / TAK-integration / fleet-telemetry topics.”
           </div>
@@ -316,7 +331,7 @@ export default function Org() {
               className="rounded-xl p-3"
               style={{ border: "1px solid var(--border)", background: "var(--surface-2)" }}
             >
-              <div className="row spread" style={{ gap: 8 }}>
+              <div className={cx(row, spread)} style={{ gap: 8 }}>
                 <input
                   value={p.name}
                   onChange={(e) => updateProduct(i, { name: e.target.value })}
@@ -324,7 +339,7 @@ export default function Org() {
                   style={{ fontWeight: 700, flex: 1 }}
                 />
                 <button
-                  className="ghost small danger"
+                  className={btn({ variant: 'danger', size: 'sm' })}
                   onClick={() => removeProduct(i)}
                   title="Remove product"
                 >
@@ -337,7 +352,7 @@ export default function Org() {
                 placeholder="One-line summary — what it is"
                 style={{ width: "100%", marginTop: 8 }}
               />
-              <label className="kv" style={{ display: "block", marginTop: 10 }}>
+              <label className={kv} style={{ display: "block", marginTop: 10 }}>
                 Build prompt
               </label>
               <textarea
@@ -347,7 +362,7 @@ export default function Org() {
                 placeholder="What kind of topics fit this product, and how to judge fit. e.g. 'Fits fleet C2 / COP / TAK-plugin / signed-command / DDIL topics. Strong when the topic needs an operator-facing common operating picture.'"
                 style={{ width: "100%" }}
               />
-              <label className="kv" style={{ display: "block", marginTop: 10 }}>
+              <label className={kv} style={{ display: "block", marginTop: 10 }}>
                 Keywords (comma separated — these directly steer matching)
               </label>
               <input
@@ -367,17 +382,17 @@ export default function Org() {
         </div>
       </div>
 
-      <div className="card">
-        <div className="row spread" style={{ alignItems: "baseline" }}>
+      <div className={card}>
+        <div className={cx(row, spread)} style={{ alignItems: "baseline" }}>
           <div>
             <h2 style={{ margin: 0 }}>People in {co.company_id}</h2>
-            <p className="meta" style={{ marginTop: 4 }}>
+            <p className={textMeta} style={{ marginTop: 4 }}>
               From companies/{co.company_id}/employees/&lt;you&gt; — complementary stacks for a bid.
               Editing anyone re-tags their matching pack against the company products.
             </p>
           </div>
           <button
-            className="small"
+            className={btn({ size: 'sm' })}
             onClick={() => {
               setHireOpen((x) => !x);
               setHireDraft({ user_id: "", display_name: "", skills: "" });
@@ -454,7 +469,7 @@ export default function Org() {
                       ) : (
                         <strong>{e.display_name}</strong>
                       )}
-                      <div className="meta">
+                      <div className={textMeta}>
                         {e.user_id}
                         {isSelf ? " · you" : ""}
                       </div>
@@ -470,12 +485,12 @@ export default function Org() {
                           style={{ width: "100%" }}
                         />
                       ) : (
-                        <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                        <div className={row} style={{ gap: 6, flexWrap: "wrap" }}>
                           {e.skills.length === 0 && (
-                            <span className="meta">no skills yet — click Edit</span>
+                            <span className={textMeta}>no skills yet — click Edit</span>
                           )}
                           {e.skills.map((s) => (
-                            <span className="tag" key={s}>
+                            <span className={tagCls} key={s}>
                               {s}
                             </span>
                           ))}
@@ -490,15 +505,15 @@ export default function Org() {
                               {resume?.filename || "resume"}
                             </strong>
                           </div>
-                          <div className="meta" style={{ fontSize: 11 }}>
+                          <div className={textMeta} style={{ fontSize: 11 }}>
                             {resume?.chars.toLocaleString()} chars
                           </div>
                           <div
-                            className="row"
+                            className={row}
                             style={{ gap: 4, marginTop: 4, flexWrap: "wrap" }}
                           >
                             <label
-                              className="ghost small"
+                              className={btn({ variant: 'ghost', size: 'sm' })}
                               style={{
                                 cursor: "pointer",
                                 padding: "2px 8px",
@@ -517,14 +532,14 @@ export default function Org() {
                               />
                             </label>
                             <button
-                              className="ghost small"
+                              className={btn({ variant: 'ghost', size: 'sm' })}
                               style={{ fontSize: 11, padding: "2px 8px" }}
                               onClick={() => togglePreview(e.user_id)}
                             >
                               {isPreviewing ? "Hide" : "Preview"}
                             </button>
                             <button
-                              className="ghost small danger"
+                              className={btn({ variant: 'danger', size: 'sm' })}
                               style={{ fontSize: 11, padding: "2px 8px" }}
                               onClick={() => detachResume(e.user_id)}
                               disabled={busy === e.user_id}
@@ -535,7 +550,7 @@ export default function Org() {
                         </div>
                       ) : (
                         <label
-                          className="small"
+                          className={btn({ size: 'sm' })}
                           style={{
                             cursor: "pointer",
                             padding: "4px 10px",
@@ -556,24 +571,24 @@ export default function Org() {
                         </label>
                       )}
                     </td>
-                    <td className="meta" style={{ textAlign: "right" }}>
+                    <td className={textMeta} style={{ textAlign: "right" }}>
                       {e.sbirs.length}
                     </td>
                     <td style={{ textAlign: "right" }}>
                       {isEditing ? (
                         <div
-                          className="row"
+                          className={row}
                           style={{ gap: 6, justifyContent: "flex-end" }}
                         >
                           <button
-                            className="small"
+                            className={btn({ size: 'sm' })}
                             onClick={() => saveEdit(e.user_id)}
                             disabled={busy === e.user_id}
                           >
                             {busy === e.user_id ? "Saving…" : "Save"}
                           </button>
                           <button
-                            className="ghost small"
+                            className={btn({ variant: 'ghost', size: 'sm' })}
                             onClick={cancelEdit}
                             disabled={busy === e.user_id}
                           >
@@ -582,11 +597,11 @@ export default function Org() {
                         </div>
                       ) : (
                         <div
-                          className="row"
+                          className={row}
                           style={{ gap: 6, justifyContent: "flex-end" }}
                         >
                           <button
-                            className="ghost small"
+                            className={btn({ variant: 'ghost', size: 'sm' })}
                             onClick={() => startEdit(e)}
                             disabled={busy === e.user_id}
                           >
@@ -594,7 +609,7 @@ export default function Org() {
                           </button>
                           {!isSelf && (
                             <button
-                              className="ghost small danger"
+                              className={btn({ variant: 'danger', size: 'sm' })}
                               onClick={() => removeEmployee(e.user_id)}
                               disabled={busy === e.user_id}
                             >
@@ -617,17 +632,17 @@ export default function Org() {
                             background: "rgba(255,255,255,0.02)",
                           }}
                         >
-                          <div className="row spread" style={{ marginBottom: 4 }}>
+                          <div className={cx(row, spread)} style={{ marginBottom: 4 }}>
                             <strong style={{ fontSize: 12 }}>
                               {e.display_name} · {resume?.filename || "resume"}
                             </strong>
-                            <span className="meta" style={{ fontSize: 11 }}>
+                            <span className={textMeta} style={{ fontSize: 11 }}>
                               Extracted via Docling, stored as{" "}
                               <code>users/{e.user_id}/me.md</code>
                             </span>
                           </div>
                           <pre
-                            className="stream"
+                            className={stream}
                             style={{
                               whiteSpace: "pre-wrap",
                               fontSize: 12,
@@ -649,28 +664,28 @@ export default function Org() {
         </table>
       </div>
 
-      <div className="card">
+      <div className={card}>
         <h2 style={{ marginTop: 0 }}>Federated SBIRs</h2>
-        <p className="meta">
+        <p className={textMeta}>
           Union of your sbir.txt and group capture/sbir.txt. Cached council/Flint skip the LLM.
           Shared writing is on Group desk, and only for SBIRs in the pipeline.
         </p>
-        {sbirs.length === 0 && <div className="empty">None yet — Flint or Council a topic from Inbox.</div>}
+        {sbirs.length === 0 && <div className={empty}>None yet — Flint or Council a topic from Topics.</div>}
         {sbirs.map((s) => (
-          <div key={s.topic_id} className="row spread" style={{ padding: "8px 0", borderBottom: "1px solid var(--border)" }}>
+          <div key={s.topic_id} className={cx(row, spread)} style={{ padding: "8px 0", borderBottom: "1px solid var(--border)" }}>
             <div>
-              <Link to={`/topic/${s.topic_id}`} className="topic-title">
+              <Link to={`/topic/${s.topic_id}`} className={topicTitleCls}>
                 {s.topic_code || s.topic_id} — {s.title}
               </Link>
-              <div className="meta">writers: {s.writers.join(", ") || "—"}</div>
+              <div className={textMeta}>writers: {s.writers.join(", ") || "—"}</div>
             </div>
-            <div className="row">
-              {s.cached_council && <span className="pill green">council cached</span>}
-              {s.cached_flint && <span className="pill yellow">flint cached</span>}
-              {(s.chat_turns || 0) > 0 && <span className="pill">{s.chat_turns} chat turns</span>}
-              {s.has_shared_proposal && <span className="pill">shared draft</span>}
+            <div className={row}>
+              {s.cached_council && <span className={pill('green')}>council cached</span>}
+              {s.cached_flint && <span className={pill('yellow')}>flint cached</span>}
+              {(s.chat_turns || 0) > 0 && <span className={pill()}>{s.chat_turns} chat turns</span>}
+              {s.has_shared_proposal && <span className={pill()}>shared draft</span>}
               {(s.overlap_count || 0) > 0 && (
-                <span className="pill yellow">
+                <span className={pill('yellow')}>
                   {s.overlap_count} overlap{s.overlap_count === 1 ? "" : "s"}
                 </span>
               )}

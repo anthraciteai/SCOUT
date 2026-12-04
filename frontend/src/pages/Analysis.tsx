@@ -1,3 +1,4 @@
+import { agentGrid, btn, card, cx, grow, kv, pill, row, scoreCls, spinner, spread, subtitle, textMeta, topicTitleCls } from "../ui";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { AnalysisApi, ResumeApi } from "../api";
@@ -6,7 +7,7 @@ import { useSelection } from "../selection";
 import TeamCard from "../components/TeamCard";
 import HewerCard, { liftColor, liftLabel } from "../components/HewerCard";
 import FlintCard, { type FlintResult } from "../components/FlintCard";
-import { topicMeta } from "./Browse";
+import { topicMeta } from "../lib/topicDisplay";
 
 const AGENT_COLORS: Record<string, string> = {
   Canari: "#35d07f",
@@ -29,7 +30,7 @@ function recClass(rec?: string) {
 }
 
 function List({ items }: { items?: unknown }) {
-  if (!Array.isArray(items) || items.length === 0) return <span className="meta">—</span>;
+  if (!Array.isArray(items) || items.length === 0) return <span className={textMeta}>—</span>;
   return (
     <ul className="tight">
       {items.map((x, i) => (
@@ -42,17 +43,20 @@ function List({ items }: { items?: unknown }) {
 function AgentCard({ name, data }: { name: string; data: AgentResult }) {
   const color = AGENT_COLORS[name] || "#8b949e";
   return (
-    <div className="card">
-      <div className="agent-head">
-        <span className="agent-dot" style={{ background: color }} />
-        <strong>{name}</strong>
-        <span className="meta">· {data._role}</span>
+    <div className={card}>
+      <div className="mb-1.5 flex items-center gap-2">
+        <span
+          className="h-2.5 w-2.5 rounded-full shadow-[0_0_8px_currentColor]"
+          style={{ background: color, color }}
+        />
+        <strong className="text-ink">{name}</strong>
+        <span className="text-[12.5px] text-muted">· {data._role}</span>
       </div>
       {Object.entries(data)
         .filter(([k]) => k !== "_role")
         .map(([k, v]) => (
           <div key={k} style={{ marginBottom: 6 }}>
-            <div className="kv">{k.replace(/_/g, " ")}</div>
+            <div className={kv}>{k.replace(/_/g, " ")}</div>
             {Array.isArray(v) ? (
               <List items={v} />
             ) : (
@@ -79,36 +83,36 @@ export function CouncilCard({ run }: { run: AnalysisRun }) {
   const lift = hewer?.heavy_lift ?? run.heavy_lift;
 
   return (
-    <div className="card">
-      <div className="row spread">
+    <div className={card}>
+      <div className={cx(row, spread)}>
         <div>
-          <Link to={`/topic/${run.topic_id}`} className="topic-title">
+          <Link to={`/topic/${run.topic_id}`} className={topicTitleCls}>
             {run.topic_code} — {run.title}
           </Link>
-          <div className="meta">
+          <div className={textMeta}>
             model: {run.model} · {new Date(run.created_at).toLocaleString()}
           </div>
         </div>
-        <div className="row" style={{ gap: 20, alignItems: "flex-start" }}>
+        <div className={row} style={{ gap: 20, alignItems: "flex-start" }}>
           <div style={{ textAlign: "right" }}>
-            <div className="score" style={{ color: scoreColor }}>
+            <div className={scoreCls()} style={{ color: scoreColor }}>
               {score != null ? Math.round(Number(score)) : "—"}
               <span style={{ fontSize: 14, color: "var(--muted)" }}> /100</span>
             </div>
-            <span className={`pill ${recClass(council.recommendation)}`}>
+            <span className={pill(recClass(council.recommendation))}>
               {council.recommendation || "N/A"}
             </span>
-            <div className="meta" style={{ fontSize: 11 }}>fit</div>
+            <div className={textMeta} style={{ fontSize: 11 }}>fit</div>
           </div>
           <div style={{ textAlign: "right" }}>
-            <div className="score" style={{ color: liftColor(lift) }}>
+            <div className={scoreCls()} style={{ color: liftColor(lift) }}>
               {lift != null ? Number(lift) : "—"}
               <span style={{ fontSize: 14, color: "var(--muted)" }}> /10</span>
             </div>
-            <span className="pill" style={{ borderColor: liftColor(lift), color: liftColor(lift) }}>
+            <span className={pill()} style={{ borderColor: liftColor(lift), color: liftColor(lift) }}>
               {liftLabel(lift)}
             </span>
-            <div className="meta" style={{ fontSize: 11 }}>heavy lift</div>
+            <div className={textMeta} style={{ fontSize: 11 }}>heavy lift</div>
           </div>
         </div>
       </div>
@@ -120,20 +124,20 @@ export function CouncilCard({ run }: { run: AnalysisRun }) {
         <p style={{ fontSize: 14, lineHeight: 1.6 }}>{council.rationale}</p>
       )}
 
-      <div className="row" style={{ alignItems: "flex-start", gap: 24 }}>
-        <div className="grow">
-          <div className="kv">Top strengths</div>
+      <div className={row} style={{ alignItems: "flex-start", gap: 24 }}>
+        <div className={grow}>
+          <div className={kv}>Top strengths</div>
           <List items={council.top_strengths} />
         </div>
-        <div className="grow">
-          <div className="kv">Top risks</div>
+        <div className={grow}>
+          <div className={kv}>Top risks</div>
           <List items={council.top_risks} />
         </div>
       </div>
 
       {hewer && (
         <div
-          className="card"
+          className={card}
           style={{ marginTop: 10, background: "var(--panel-2)", borderColor: liftColor(lift) }}
         >
           <HewerCard rec={hewer} />
@@ -142,7 +146,7 @@ export function CouncilCard({ run }: { run: AnalysisRun }) {
 
       {flint && (
         <div
-          className="card"
+          className={card}
           style={{ marginTop: 10, background: "var(--panel-2)", borderColor: "#e6c07b" }}
         >
           <FlintCard rec={flint} />
@@ -151,7 +155,7 @@ export function CouncilCard({ run }: { run: AnalysisRun }) {
 
       {collier && (
         <div
-          className="card"
+          className={card}
           style={{ marginTop: 10, background: "var(--panel-2)", borderColor: "#c98b3a" }}
         >
           <TeamCard rec={collier} />
@@ -162,7 +166,7 @@ export function CouncilCard({ run }: { run: AnalysisRun }) {
         <summary style={{ cursor: "pointer", color: "var(--accent)" }}>
           Agent breakdown ({Object.keys(agents).length})
         </summary>
-        <div className="agent-grid" style={{ marginTop: 10 }}>
+        <div className={agentGrid} style={{ marginTop: 10 }}>
           {Object.entries(agents).map(([name, data]) => (
             <AgentCard key={name} name={name} data={data as AgentResult} />
           ))}
@@ -208,49 +212,48 @@ export default function Analysis() {
   return (
     <div>
       <h1>Council</h1>
-      <p className="subtitle">
+      <p className={subtitle}>
         Optional deep pass — <strong>Canari</strong>, <strong>Vein</strong>, and{" "}
         <strong>Davy</strong> each map that product to the SBIR; then{" "}
         <strong>Anthracite</strong>, <strong>Collier</strong>, <strong>Hewer</strong>,{" "}
-        <strong>Flint</strong>. Inbox ranking does not run this automatically.
+        <strong>Flint</strong>. Topics ranking does not run this automatically.
       </p>
 
       {hasResume === false && (
-        <div className="card" style={{ borderColor: "var(--yellow)" }}>
+        <div className={card} style={{ borderColor: "var(--yellow)" }}>
           No active resume found. Add your capabilities in{" "}
           <Link to="/profile">Profile</Link> so the agents can judge fit.
         </div>
       )}
       {hasResume && hasMe === false && (
-        <div className="card" style={{ borderColor: "#e6c07b" }}>
+        <div className={card} style={{ borderColor: "#e6c07b" }}>
           Flint needs a resume marked <strong>ME</strong> or it will only spark from the
           company pack. Upload yours on <Link to="/profile">Profile</Link>.
         </div>
       )}
 
-      <div className="card">
-        <div className="row spread">
+      <div className={card}>
+        <div className={cx(row, spread)}>
           <strong>Selected topics ({ids.length})</strong>
           {ids.length > 0 && (
-            <button className="ghost small" onClick={clear}>
+            <button className={btn({ variant: 'ghost', size: 'sm' })} onClick={clear}>
               Clear
             </button>
           )}
         </div>
         {ids.length === 0 && (
-          <div className="meta" style={{ marginTop: 8 }}>
-            No topics selected. Go to <Link to="/">Inbox</Link> or{" "}
-            <Link to="/browse">Browse</Link> and pick some.
+          <div className={textMeta} style={{ marginTop: 8 }}>
+            No topics selected. Go to <Link to="/">Topics</Link> (Catalog view) and pick some.
           </div>
         )}
         {ids.map((tid) => {
           const t = selected[tid];
           return (
-            <div key={tid} className="row spread" style={{ padding: "6px 0" }}>
+            <div key={tid} className={cx(row, spread)} style={{ padding: "6px 0" }}>
               <span style={{ fontSize: 14 }}>
                 {t.topicCode || t.finalTopicCode} — {t.topicTitle || t.title}
               </span>
-              <button className="ghost small" onClick={() => toggle(t)}>
+              <button className={btn({ variant: 'ghost', size: 'sm' })} onClick={() => toggle(t)}>
                 remove
               </button>
             </div>
@@ -265,7 +268,7 @@ export default function Analysis() {
         )}
       </div>
 
-      {progress && <div className="card spinner">{progress}</div>}
+      {progress && <div className={cx(card, spinner)}>{progress}</div>}
 
       {runs.map((r) => (
         <CouncilCard key={r.id} run={r} />
@@ -297,11 +300,11 @@ export default function Analysis() {
                     {h.heavy_lift != null ? h.heavy_lift : "—"}
                   </td>
                   <td>
-                    <span className={`pill ${recClass(h.recommendation)}`}>
+                    <span className={pill(recClass(h.recommendation))}>
                       {h.recommendation || "—"}
                     </span>
                   </td>
-                  <td className="meta">{new Date(h.created_at).toLocaleDateString()}</td>
+                  <td className={textMeta}>{new Date(h.created_at).toLocaleDateString()}</td>
                 </tr>
               ))}
             </tbody>

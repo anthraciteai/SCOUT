@@ -1,17 +1,21 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 
-// In dev, proxy /api to the backend so the frontend can use a relative base.
+// Absolute /Scout/ prefix so nested routes (/Scout/topic/:id, /Scout/work/:id)
+// still load JS/CSS after a browser refresh. Relative "./assets" breaks there.
 export default defineConfig({
-  plugins: [react()],
+  base: "/Scout/",
+  plugins: [react(), tailwindcss()],
   server: {
     host: true,
     port: 5173,
     proxy: {
-      "/api": {
+      "/Scout/api": {
         target: process.env.BACKEND_URL || "http://localhost:8000",
         changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/Scout\/api/, "/api"),
       },
     },
   },

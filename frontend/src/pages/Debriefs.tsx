@@ -1,3 +1,4 @@
+import { btn, card, cx, empty, grow, row, spread, stream, subtitle, textMeta } from "../ui";
 import { useEffect, useRef, useState } from "react";
 import { DebriefsApi } from "../api";
 import type { Debrief } from "../types";
@@ -50,21 +51,21 @@ export default function Debriefs() {
   return (
     <div>
       <h1>Debriefs</h1>
-      <p className="subtitle">
+      <p className={subtitle}>
         Upload government feedback / debriefs for proposals that weren't selected. Docling OCR
         extracts the text, then the LLM turns it into concrete lessons to strengthen future
         proposals (these feed the "Full review" in Proposals).
       </p>
 
-      <div className="card">
-        <div className="row">
+      <div className={card}>
+        <div className={row}>
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Title"
           />
           <input
-            className="grow"
+            className={grow}
             value={topicId}
             onChange={(e) => setTopicId(e.target.value)}
             placeholder="Related topic ID (optional)"
@@ -76,27 +77,27 @@ export default function Debriefs() {
         </div>
       </div>
 
-      {rows.length === 0 && <div className="empty">No debriefs uploaded yet.</div>}
+      {rows.length === 0 && <div className={empty}>No debriefs uploaded yet.</div>}
 
       {rows.map((d) => (
-        <div className="card" key={d.id}>
-          <div className="row spread">
+        <div className={card} key={d.id}>
+          <div className={cx(row, spread)}>
             <div>
               <strong>{d.title}</strong>{" "}
-              <span className="meta">
+              <span className={textMeta}>
                 {d.filename} · {new Date(d.created_at).toLocaleDateString()}
                 {d.topic_id ? ` · topic ${d.topic_id}` : ""}
               </span>
             </div>
-            <div className="row">
+            <div className={row}>
               <button
-                className="ghost small"
+                className={btn({ variant: 'ghost', size: 'sm' })}
                 onClick={() => analyze(d.id)}
                 disabled={analyzingId === d.id}
               >
                 {analyzingId === d.id ? "Analyzing…" : d.analysis ? "Re-analyze" : "Analyze"}
               </button>
-              <button className="ghost small danger" onClick={() => remove(d.id)}>
+              <button className={btn({ variant: 'danger', size: 'sm' })} onClick={() => remove(d.id)}>
                 delete
               </button>
             </div>
@@ -105,7 +106,7 @@ export default function Debriefs() {
           {d.analysis && (
             <div style={{ marginTop: 10 }}>
               <h3>Lessons</h3>
-              <pre className="stream">{d.analysis}</pre>
+              <pre className={stream}>{d.analysis}</pre>
             </div>
           )}
 
@@ -113,7 +114,7 @@ export default function Debriefs() {
             <summary style={{ cursor: "pointer", color: "var(--accent)" }}>
               Extracted text ({d.extracted_text.length} chars)
             </summary>
-            <pre className="stream">{d.extracted_text || "(empty)"}</pre>
+            <pre className={stream}>{d.extracted_text || "(empty)"}</pre>
           </details>
         </div>
       ))}

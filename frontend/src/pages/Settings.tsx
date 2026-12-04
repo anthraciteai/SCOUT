@@ -1,3 +1,4 @@
+import { agentGrid, btn, card, cx, kv, pill, row, spinner, spread, subtitle, tagCls, textMeta } from "../ui";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { SystemApi } from "../api";
@@ -35,34 +36,34 @@ export default function Settings() {
   return (
     <div>
       <h1>Settings</h1>
-      <p className="subtitle">
+      <p className={subtitle}>
         Local model and the council roster. Your resume lives on{" "}
         <Link to="/profile">Profile</Link>.
       </p>
 
-      <div className="card">
+      <div className={card}>
         <h2 style={{ marginTop: 0 }}>Ollama</h2>
-        {!ollama && <div className="spinner">Checking Ollama…</div>}
+        {!ollama && <div className={spinner}>Checking Ollama…</div>}
         {ollama && (
           <>
-            <div className="row spread">
+            <div className={cx(row, spread)}>
               <div>
-                <div className="kv">Endpoint</div>
+                <div className={kv}>Endpoint</div>
                 <div style={{ fontSize: 13 }}>{ollama.base_url}</div>
               </div>
               <div>
-                <div className="kv">Configured model</div>
+                <div className={kv}>Configured model</div>
                 <div style={{ fontSize: 13 }}>{ollama.configured_model}</div>
               </div>
               <div>
-                <span className={`pill ${ollama.model_ready ? "green" : "yellow"}`}>
+                <span className={pill(ollama.model_ready ? "green" : "yellow")}>
                   {ollama.model_ready ? "model ready" : "model not pulled"}
                 </span>
               </div>
             </div>
-            <div className="row" style={{ marginTop: 10 }}>
+            <div className={row} style={{ marginTop: 10 }}>
               {(ollama.available_models || []).map((m) => (
-                <span key={m} className="tag">
+                <span key={m} className={tagCls}>
                   {m}
                 </span>
               ))}
@@ -72,7 +73,7 @@ export default function Settings() {
                 <button onClick={pull} disabled={pulling}>
                   {pulling ? "Pulling (this is large, be patient)…" : `Pull ${ollama.configured_model}`}
                 </button>
-                <span className="meta" style={{ marginLeft: 10 }}>
+                <span className={textMeta} style={{ marginLeft: 10 }}>
                   Until then, the fallback model ({ollama.fallback_model}) is used.
                 </span>
               </div>
@@ -81,16 +82,16 @@ export default function Settings() {
         )}
       </div>
 
-      <div className="card">
+      <div className={card}>
         <h2 style={{ marginTop: 0 }}>Agent roster</h2>
-        <p className="meta">
-          These run only when you ask — Inbox ranking never calls the council.
+        <p className={textMeta}>
+          These run only when you ask — Topics ranking never calls the council.
         </p>
-        <div className="agent-grid">
+        <div className={agentGrid}>
           {agents.map((a) => (
-            <div key={a.name} className="row" style={{ gap: 8 }}>
+            <div key={a.name} className={row} style={{ gap: 8 }}>
               <strong>{a.name}</strong>
-              <span className="meta">· {a.role}</span>
+              <span className={textMeta}>· {a.role}</span>
             </div>
           ))}
         </div>

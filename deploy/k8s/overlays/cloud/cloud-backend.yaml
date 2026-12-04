@@ -1,0 +1,26 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+spec:
+  replicas: 2
+  template:
+    spec:
+      serviceAccountName: scout-backend
+      containers:
+        - name: backend
+          imagePullPolicy: Always
+          envFrom:
+            - configMapRef:
+                name: scout-config
+            - secretRef:
+                name: scout-cloud
+          volumeMounts: []
+      volumes: []
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: scout-backend
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::ACCOUNT:role/scout-backend

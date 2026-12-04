@@ -46,6 +46,8 @@ Every step is cached, so re-opening a topic is cheap:
 |----------|-----------|-------|-----------|
 | OCR text | the topic only | **shared, global** | `sbirs/{id}/intel/text.json` |
 | Summary | the topic only | **shared, global** | `sbirs/{id}/intel/summary.json` |
+| Objectives agent | the topic only | **shared, global** | `sbirs/{id}/agent/objectives/response.json` |
+| Program office agent | the topic only | **shared, global** | `sbirs/{id}/agent/program_office/response.json` |
 | Fit | the topic **and you** | **per-user** | `sbir/{id}/{company}/users/{you}/fit.json` |
 
 The OCR and summary are identical for everyone who looks at the same solicitation, so they're
@@ -57,11 +59,50 @@ migrated into the vault on first read, so nothing is re-OCR'd during the transit
 ## Saving tokens
 
 - The summary is shared, so the expensive OCR + summarize happens once per topic, ever.
+- `GET /api/topics/{id}/intel` is the **cache map** (OCR / summary / your fit / storage backend /
+  model). Workspace shows this strip so you can see “shared · reuse” vs “needs LLM” before you
+  click. No model call.
 - `GET /api/topics/{id}/fit` returns your cached fit with **no model call**, so the Workspace
   can show an existing fit instantly on open.
 - `GET /api/topics/mine/fits?ids=…` tells the Inbox which topics you've already scored (gold
   ring on the Opportunity map) — also no model call.
 - A forced re-score only re-runs the fit, never the OCR/summary.
+- Vault keys are the same on **disk**, **SeaweedFS**, or **S3** — only `STORAGE_*` changes.
+- Official PDFs are cached once at `sbirs/{id}/source/topic.pdf` (shared by download,
+  OCR, and Master). Responses send `Cache-Control: public, max-age=86400` + `ETag` so
+  the browser can reuse the iframe across topic flips. This is one object per topic
+  (disk/S3), not a RAM cache — fine at hundreds of topics.
+
+## Global agents (objectives + program office)
+
+Two agents describe the **solicitation itself**, not any bidder, so — like OCR and summary —
+they're generated **once per topic** and read from cache by everyone (no re-prompt, big token
+saving). Code: `agents.GLOBAL_AGENTS` + `agents.run_global_agent`, driven by
+`catalog.run_topic_agent(topic_id, kind)` over the full OCR text.
+
+- **`objectives`** (technical analyst) — the authoritative list of what the government asks
+  offerors to build/prove: `{summary, objectives[{title, detail, evidence}], deliverables[],
+  phase_tasks[{phase, tasks[]}], constraints[], keywords[]}`. Each objective's `evidence` quotes
+  the solicitation. This is distinct from, and richer than, the shared summary.
+- **`program_office`** (military SME / program officer) — sponsor intent + how a Phase I is
+  scored using the standard DoD factors (technical merit & innovation; PI/team/facilities;
+  commercialization / Phase III): `{sponsor_intent, mission_context,
+  evaluation_criteria[{criterion, weight, what_they_look_for}], winning_bid[], red_flags[],
+  questions_to_answer[]}`.
+
+Both are **versioned** and flow through the **MASTER review desk** (`routers/curation.py`,
+`frontend/src/pages/Master.tsx`):
+
+- **Left:** source document (PDF / OCR / Q&A).
+- **Right:** tabular columns — one per **available** LLM namespace, plus always-on **Manual**,
+  plus a read-only **Live** column (what TopicDetail reads).
+- Per column (isolated): Edit → Save draft → **Mark OK** (namespace only) → **Publish → live**.
+- **Regenerate + feedback** is pinned to that column’s model; it never writes other namespaces.
+- Migrate-only / empty LLM folders are **not** editable columns (`available: false`).
+
+The published-to-live payload is mirrored to flat `sbirs/{id}/agent/{name}/response.json` that
+`GET /api/topics/{id}/agents` reads. Generation is **never** triggered by a normal topic view —
+only from MASTER — so viewers never pay the token cost.
 
 ## The Evidence Reader
 

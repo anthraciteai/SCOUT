@@ -1,0 +1,10 @@
+node_modules
+.git
+src
+public
+*.md
+*.ts
+*.tsx
+*.mjs
+coverage
+test

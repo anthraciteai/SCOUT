@@ -1,3 +1,4 @@
+import { cx, row, textMeta } from "../ui";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { defineChart, dot } from "@tanstack/charts";
@@ -64,7 +65,7 @@ export default function TopicScatter({
           scale: scaleLinear,
           nice: true,
           grid: true,
-          axis: { label: "Inbox match score" },
+          axis: { label: "Match score" },
         },
         y: {
           scale: scaleLinear,
@@ -79,7 +80,7 @@ export default function TopicScatter({
 
   if (points.length === 0) {
     return (
-      <p className="meta">
+      <p className={textMeta}>
         No topics have both a match and a Council fit yet. Run Council on a few
         ranked topics and they'll plot here.
       </p>
@@ -98,7 +99,7 @@ export default function TopicScatter({
           if (point) navigate(`/work/${point.datum.topicId}`);
         }}
       />
-      <div className="meta mt-2 min-h-[1.2em]">
+      <div className={cx(textMeta, "mt-2 min-h-[1.2em]")}>
         {hovered ? (
           <>
             <strong className="text-ink">{hovered.topicCode}</strong> —{" "}

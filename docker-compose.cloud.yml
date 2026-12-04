@@ -1,0 +1,68 @@
+# CLOUD compose: pull prebuilt images from ECR; talk to real Bedrock + S3 + RDS.
+# No Ollama, no Seaweed, no Keycloak. Prefer EKS for prod:
+#   kubectl apply -k deploy/k8s/overlays/cloud
+#
+# Prep:
+#   cp .env.example.cloud .env.cloud   # fill ACCOUNT, keys or rely on host creds
+#   aws ecr get-login-password --region $AWS_REGION \
+#     | docker login --username AWS --password-stdin $ECR_REGISTRY
+#
+# Run:
+#   docker compose --env-file .env.cloud -f docker-compose.cloud.yml up -d
+#
+# On EKS, leave AWS_ACCESS_KEY_ID empty and use IRSA instead of keys in .env.
+
+services:
+  backend:
+    image: ${SCOUT_BACKEND_IMAGE:-scout-backend:latest}
+    container_name: scout-backend-cloud
+    env_file:
+      - ${SCOUT_ENV_FILE:-.env.cloud}
+    environment:
+      - SCOUT_MODE=cloud
+      - LLM_PROVIDER=bedrock
+      - STORAGE_BACKEND=s3
+      - STORAGE_ENDPOINT=
+      - STORAGE_BUCKET=${STORAGE_BUCKET:-anthracite-scout-vault-prod}
+      - AWS_REGION=${AWS_REGION:-us-east-1}
+      - BEDROCK_REGION=${BEDROCK_REGION:-us-east-1}
+      - BEDROCK_MODEL_ID=${BEDROCK_MODEL_ID:-amazon.nova-lite-v1:0}
+      - BEDROCK_EMBED_MODEL_ID=${BEDROCK_EMBED_MODEL_ID:-amazon.titan-embed-text-v2:0}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}
+      - AWS_SESSION_TOKEN=${AWS_SESSION_TOKEN:-}
+      - DATABASE_URL=${DATABASE_URL}
+      - AUTH_DISABLED=${AUTH_DISABLED:-false}
+      - AUTH_SECRET=${AUTH_SECRET}
+      - AUTH_ISSUER=${AUTH_ISSUER}
+      - AUTH_JWKS_URL=${AUTH_JWKS_URL}
+      - KEYCLOAK_URL=
+      - DEFAULT_COMPANY=${DEFAULT_COMPANY:-anthracite}
+      - SCOUT_ADMINS=${SCOUT_ADMINS:-}
+      - SCOUT_OWNER_IDS=${SCOUT_OWNER_IDS:-keny,ken}
+      - COUNCIL_MIN_SCORE=${COUNCIL_MIN_SCORE:-20}
+      - COUNCIL_GATE_ENABLED=${COUNCIL_GATE_ENABLED:-true}
+      - COUNCIL_DAILY_USER_CAP=${COUNCIL_DAILY_USER_CAP:-20}
+      - COUNCIL_DAILY_COMPANY_CAP=${COUNCIL_DAILY_COMPANY_CAP:-100}
+      - LLM_MAX_INFLIGHT=${LLM_MAX_INFLIGHT:-8}
+      - USE_DOCLING=${USE_DOCLING:-false}
+      - OLLAMA_BASE_URL=
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - cloud_app_data:/data
+    restart: unless-stopped
+
+  frontend:
+    image: ${SCOUT_FRONTEND_IMAGE:-scout-frontend:latest}
+    container_name: scout-frontend-cloud
+    environment:
+      - BACKEND_UPSTREAM=${BACKEND_UPSTREAM:-http://backend:8000}
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  cloud_app_data:

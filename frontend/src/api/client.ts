@@ -1,10 +1,21 @@
 import axios from "axios";
+import { apiBaseUrl } from "../lib/basePath";
 
-const baseURL = import.meta.env.VITE_API_BASE || "/api";
+const baseURL = apiBaseUrl();
 
+/**
+ * Shared HTTP client for the UI.
+ *
+ * Prefer `api` (axios) for JSON. Only `streamPost` may use browser fetch, and
+ * only for token-stream endpoints — it still attaches the same Bearer token.
+ * Do not call `fetch` or hard-code absolute backends from pages/components.
+ *
+ * Base is `/api` locally and `/Scout/api` when the app is served at
+ * https://anthracite.ai/Scout (see `lib/basePath.ts`).
+ */
 export const api = axios.create({
   baseURL,
-  timeout: 1_800_000, // LLM calls can be slow (20b council on CPU)
+  timeout: 1_800_000, // LLM calls can be slow (20b council on a GPU card)
   headers: { "Content-Type": "application/json" },
 });
 
@@ -47,3 +58,37 @@ api.interceptors.response.use(
 );
 
 export const API_BASE = baseURL;
+
+function authHeaders(): HeadersInit {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const t = localStorage.getItem("scout_token");
+  if (t) headers.Authorization = `Bearer ${t}`;
+  return headers;
+}
+
+/** Browser token streams only. Path is under the axios baseURL (e.g. `/matches/...`). */
+export async function streamPost(
+  path: string,
+  body: unknown | undefined,
+  onChunk: (text: string) => void,
+  signal?: AbortSignal
+): Promise<void> {
+  const url = `${baseURL.replace(/\/$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
+  const resp = await fetch(url, {
+    method: "POST",
+    headers: authHeaders(),
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
+  });
+  if (!resp.ok || !resp.body) {
+    const detail = await resp.text().catch(() => "");
+    throw new Error(detail || `Stream failed: ${resp.status}`);
+  }
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder();
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    onChunk(decoder.decode(value, { stream: true }));
+  }
+}

@@ -1,3 +1,4 @@
+import { btn, card, cx, row, spread, stream, tab, textMeta } from "../ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ProposalsApi,
@@ -137,16 +138,16 @@ export default function PastReviews({
   const scoreShown = parseScore(bodyToShow);
 
   return (
-    <div className="card">
-      <div className="row spread" style={{ alignItems: "flex-start", gap: 12 }}>
+    <div className={card}>
+      <div className={cx(row, spread)} style={{ alignItems: "flex-start", gap: 12 }}>
         <div>
           <h3 style={{ margin: 0 }}>Past reviews</h3>
-          <div className="meta">
+          <div className={textMeta}>
             Three named voices review this proposal and every run is saved so you can
             revisit later. Great for iterating between passes.
           </div>
         </div>
-        <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+        <div className={row} style={{ gap: 6, flexWrap: "wrap" }}>
           {PERSONA_ORDER.map((key) => {
             const meta = personas.find((p) => p.key === key);
             const label = meta?.label || key;
@@ -177,7 +178,7 @@ export default function PastReviews({
       </div>
 
       {currentPersona && (
-        <p className="meta" style={{ margin: "10px 0 6px" }}>
+        <p className={textMeta} style={{ margin: "10px 0 6px" }}>
           <span style={{ color: PERSONA_COLORS[tab], fontWeight: 600 }}>
             {currentPersona.label}
           </span>
@@ -197,7 +198,7 @@ export default function PastReviews({
         {/* Left: list of past runs for this persona */}
         <div>
           <button
-            className="small"
+            className={btn({ size: 'sm' })}
             style={{
               width: "100%",
               marginBottom: 8,
@@ -211,12 +212,12 @@ export default function PastReviews({
             {streaming ? "Reviewing…" : `Run ${currentPersona?.label || tab} review`}
           </button>
           {streaming && (
-            <button className="ghost small danger" style={{ width: "100%" }} onClick={stop}>
+            <button className={btn({ variant: 'danger', size: 'sm' })} style={{ width: "100%" }} onClick={stop}>
               Stop
             </button>
           )}
           {list.length === 0 && !streaming && (
-            <div className="meta" style={{ fontSize: 12 }}>
+            <div className={textMeta} style={{ fontSize: 12 }}>
               No {tab} reviews saved yet. Run one — the snapshot is kept forever.
             </div>
           )}
@@ -241,7 +242,7 @@ export default function PastReviews({
                   }}
                   title={`${r.proposal_chars} chars${drift ? " · proposal has changed since this review" : ""}`}
                 >
-                  <div className="row spread" style={{ gap: 6 }}>
+                  <div className={cx(row, spread)} style={{ gap: 6 }}>
                     <strong style={{ fontSize: 12 }}>{timeAgo(r.created_at)}</strong>
                     <span
                       style={{
@@ -253,13 +254,13 @@ export default function PastReviews({
                       {score != null ? `${score}` : "—"}
                     </span>
                   </div>
-                  <div className="meta" style={{ fontSize: 11, marginTop: 2 }}>
+                  <div className={textMeta} style={{ fontSize: 11, marginTop: 2 }}>
                     {r.proposal_chars} chars
                     {drift ? " · drifted" : ""}
                     {r.model ? ` · ${r.model}` : ""}
                   </div>
                   <button
-                    className="ghost small danger"
+                    className={btn({ variant: 'danger', size: 'sm' })}
                     onClick={(e) => {
                       e.stopPropagation();
                       deleteReview(r.id);
@@ -277,13 +278,13 @@ export default function PastReviews({
         {/* Right: the selected review body */}
         <div>
           {openId === "live" && !bodyToShow && (
-            <div className="meta">Streaming {currentPersona?.label} review…</div>
+            <div className={textMeta}>Streaming {currentPersona?.label} review…</div>
           )}
           {bodyToShow ? (
             <div>
               {scoreShown != null && (
                 <div
-                  className="row spread"
+                  className={cx(row, spread)}
                   style={{
                     marginBottom: 8,
                     padding: "8px 12px",
@@ -296,13 +297,13 @@ export default function PastReviews({
                     {currentPersona?.label} score{" "}
                     <span style={{ color: scoreColor(scoreShown) }}>{scoreShown}</span> / 100
                   </strong>
-                  <span className="meta" style={{ fontSize: 12 }}>
+                  <span className={textMeta} style={{ fontSize: 12 }}>
                     {openId === "live" ? "live" : timeAgo((openReview as ProposalReview).created_at)}
                   </span>
                 </div>
               )}
               <pre
-                className="stream"
+                className={stream}
                 style={{
                   whiteSpace: "pre-wrap",
                   fontSize: 13,
@@ -316,7 +317,7 @@ export default function PastReviews({
             </div>
           ) : (
             !streaming && (
-              <div className="meta" style={{ padding: 12 }}>
+              <div className={textMeta} style={{ padding: 12 }}>
                 Pick a past review on the left, or run a new {currentPersona?.label} review.
               </div>
             )

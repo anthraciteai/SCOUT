@@ -1,3 +1,4 @@
+import { card, cx, row, spread, textMeta } from "../ui";
 import { useState } from "react";
 import AgentChat from "./AgentChat";
 import { AGENTS, COLORS, CONTRIBUTES, ORDER, ROLES, SLICES, type AgentName } from "./agentWorkspace";
@@ -12,16 +13,16 @@ export default function ProposalAgents({
   const [agent, setAgent] = useState<AgentName>("Flint");
   const spec = AGENTS[agent];
   return (
-    <div className="card">
-      <div className="row spread">
+    <div className={card}>
+      <div className={cx(row, spread)}>
         <div>
           <h3 style={{ margin: 0 }}>Work the draft with an agent</h3>
-          <div className="meta">
+          <div className={textMeta}>
             Product voices map that product to this SBIR. They write the sections that are theirs.
           </div>
         </div>
       </div>
-      <div className="row" style={{ marginTop: 10, gap: 6, flexWrap: "wrap" }}>
+      <div className={row} style={{ marginTop: 10, gap: 6, flexWrap: "wrap" }}>
         {ORDER.map((name) => (
           <button
             key={name}
@@ -37,21 +38,30 @@ export default function ProposalAgents({
           </button>
         ))}
       </div>
-      <p className="meta" style={{ margin: "8px 0 6px" }}>
+      <p className={textMeta} style={{ margin: "8px 0 6px" }}>
         {ROLES[agent]} — {spec.because}
       </p>
-      <div className="kv">Reads</div>
-      <div className="row" style={{ gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
+      <div className="mt-2 text-[11.5px] font-bold uppercase tracking-[0.06em] text-muted">Reads</div>
+      <div className="mb-2 mt-1.5 flex flex-wrap gap-1.5">
         {spec.reads.map((id) => (
-          <span className="cite-chip" key={id} style={{ cursor: "default" }}>
+          <span
+            key={id}
+            className="inline-flex items-center rounded-full border border-hairstrong px-2.5 py-1 text-[11.5px] font-semibold text-ink"
+          >
             {SLICES[id].label}
           </span>
         ))}
       </div>
-      <div className="kv">Writes into this draft</div>
-      <div className="row" style={{ gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
+      <div className="text-[11.5px] font-bold uppercase tracking-[0.06em] text-muted">
+        Writes into this draft
+      </div>
+      <div className="mb-2.5 mt-1.5 flex flex-wrap gap-1.5">
         {spec.contributes.map((id) => (
-          <span className="contrib-chip open" key={id} title={CONTRIBUTES[id].hint}>
+          <span
+            key={id}
+            title={CONTRIBUTES[id].hint}
+            className="inline-flex items-center rounded-full border border-green/40 bg-green/10 px-2.5 py-1 text-[11.5px] font-semibold text-green"
+          >
             {CONTRIBUTES[id].label}
           </span>
         ))}
