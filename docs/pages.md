@@ -20,11 +20,14 @@ Flint / Council / workspace actions. A collapsible **Your ranking overview** hol
 breakdown + Opportunity map.
 
 - **Quick bar**: Sort = Best match (floats ranked topics up) | Newest (`topicStartDate,desc`) |
-  Closing soon (`topicEndDate,asc`); Score = Any | 20+ | Strong 35+ (sets `minScore`).
+  Closing soon (`topicEndDate,asc`); Score = Any | 10+ | Strong 20+ (sets `minScore`).
+- **Council gate:** deep-score / council actions require match score ≥ `COUNCIL_MIN_SCORE`
+  (default 20) unless `can_master_override` (`Master` / `user_Master` / `super_admin` from
+  `GET /api/system/policy`).
 - **Filters** (`SbirFilterBar` + `lib/sbirFilter.ts`): minimal row = keyword, release status,
   solicitation, release; **More filters** = program, min match score, opens after/before, due
-  after/before. Keyword/status/solicitation/release/program hit the server; score + dates are
-  client-side over the current page.
+  after/before. On the default cache-first Topics view, sort / score / dates are client-side
+  over the full match cache (not just one DSIP page).
 - **Solicitation / Release options are live from DSIP** (`TopicsApi.solicitations` /
   `TopicsApi.releases`) so every real release shows — including pre-release / not-yet-open ones
   (e.g. release 3) that no cached match covers.
@@ -71,8 +74,9 @@ feed the Debriefs loop.
 ### Council — `/analysis` · `pages/Analysis.tsx`
 The **optional** deep multi-agent pass. Runs the roster (Canari, Vein, Anthracite, Collier,
 Hewer, Flint, Davy) and a Chair that synthesizes a **0–100 fit + GO/NO-GO**. Never automatic —
-you pick the topics. Results are cached in the vault so a second look doesn't re-run the LLM.
-- Calls: `AnalysisApi`.
+you pick the topics. Same score gate as Topics (default ≥ 20 unless Master override). Results
+are cached in the vault so a second look doesn't re-run the LLM.
+- Calls: `AnalysisApi`, `SystemApi.policy`.
 
 ### Proposals — `/proposals` · `pages/Proposals.tsx`
 Draft proposals with **live LLM feedback** as you write, and talk to individual personas
@@ -99,7 +103,8 @@ The org pack: company **mission** and **products**. Shared by everyone in the co
 as capability context in fit/council. Each product has a **build prompt** (what SBIR/STTR work
 fits it) plus keywords; Scout folds these into matching so it finds topics per product — this is
 how a new org tunes Scout to its own product lineup. Also where you manage people and switch
-which seeded person you are.
+which seeded person you are. Shows a **CAGE verification** banner when
+`verification_status` is `pending_manual_review`.
 - Calls: `OrgApi` (company mission; per-product build-prompts via `product-profiles`; roster).
 
 ### Profile — `/profile` · `pages/Profile.tsx`
@@ -113,9 +118,26 @@ Local model choice and the Council roster toggles.
 
 ---
 
+## Admin
+
+### Master — `/master` · `pages/Master.tsx`
+GLOBAL artifact review desk (OCR / tags / summary / objectives / program_office). Sandbox per
+model namespace; **Mark OK** certifies in-namespace; **Publish** mirrors to the live flat keys
+TopicDetail / Workspace read. Gated to admins / Master roles (`SCOUT_ADMINS`, Keycloak Master
+roles, or everyone when `AUTH_DISABLED`).
+- Calls: `MasterApi` / `CurationApi` (`/api/curation`), plus topic PDF/OCR helpers.
+
+---
+
 ## Auth gate
 
 ### Login — `/login` · `pages/Login.tsx`
-Sign-in. Access is gated by `companies/<id>/employees/<you>` existing in the vault. In dev
-(`AUTH_DISABLED=true`) the UI auto-enters as **Dev** and this page is only for switching people.
-- Calls: `AuthApi` (status/login/me).
+Sign-in **and** new-company registration. Access is gated by
+`companies/<id>/employees/<you>` existing in the vault. In dev (`AUTH_DISABLED=true`) the UI
+auto-enters as **Dev** and this page is for switching people or registering.
+
+**Register:** username, password, company id/name, and a **5-character alphanumeric CAGE**.
+Creates `companies/{id}/profile.json` with `verification_status=pending_manual_review` and a
+loud TODO notify hook for manual review. Stub mode auto-hires the registrant so you can keep
+testing while the banner shows pending.
+- Calls: `AuthApi` (`status` / `login` / `register` / `me`).

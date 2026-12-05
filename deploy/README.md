@@ -87,10 +87,12 @@ Seaweed, Keycloak, and Ollama are in the local overlay only. The cloud overlay d
 
 ## Vault / enrichment backup
 
-Catalog LLM tags (`vault/sbirs/…`, ~250+ requests) live in `scout_app_data`. Snapshot
-them before wiping volumes:
+Catalog LLM tags (`vault/sbirs/…`, often 250+ LLM requests) live in `scout_app_data`.
+Snapshot them before wiping volumes:
 
 - Tarball: `scripts/vault_mirror.py snapshot` → `backups/scout-vault-*.tar.gz` (gitignored)
 - Seaweed mirror: start `seaweedfs`, then `push` / `pull` — see [`scripts/README-vault-mirror.md`](../scripts/README-vault-mirror.md)
 
-Seaweed volume `scout_seaweed_data` is the durable local S3 copy of that vault.
+Seaweed volume `scout_seaweed_data` is the durable local S3 copy of that vault. On Docker
+Desktop, push/pull via a helper on `scout_default` (backend host-net cannot always reach
+`localhost:8333`) — the README above has the exact `docker run` command.

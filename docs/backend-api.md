@@ -10,16 +10,15 @@ All business routes are under `/api`. When `AUTH_DISABLED=false`, requests are B
 
 | Router | Prefix | What it does |
 |--------|--------|--------------|
-| `system` | `/api/system` | Health + status (`auth_disabled`, model info). |
-| `auth` | `/api/auth` | `status`, `login`, `me`. Identity + stub/Keycloak tokens. |
-| `org` | `/api/org` | Company mission/products (incl. structured per-product build-prompts); per-bid SBIR workspace; shared `proposal.md`; group collab (overlap refresh/promote). |
-| `topics` | `/api/topics` | DSIP topics: `search`, `{id}` detail, `{id}/questions`, `{id}/download/{fmt}`, `{id}/reference/{name}`. |
-| `topic_intel` | `/api/topics` | OCR → summary → fit for one topic (see below). |
-| `matches` | `/api/matches` | Resume → DSIP ranking (the Inbox). Scan, inbox read, per-topic `llm_reason`. |
-| `catalog` | `/api/catalog` | Build/search the local topic catalog. `POST /refresh?skip_existing=true` = Fresh pull (insert-only). |
-| `topics` | `/api/topics` | DSIP proxy. `GET /search` (now accepts `cycle` + `release`), `GET /solicitations` (live BAA list), `GET /releases?cycle=…` (distinct releases across all statuses). |
-| `analysis` | `/api/analysis` | The Council (multi-agent) + per-agent working-log chat. |
-| `curation` | `/api/curation` | **MASTER** (admin): review/edit/version/publish the GLOBAL artifacts — OCR, tags, summary, and the solicitation-intrinsic agents (objectives, program office). |
+| `system` | `/api/system` | Health, Ollama status/pull, agent roster, **`GET /policy`** (council gate + roles). |
+| `auth` | `/api/auth` | `status`, `login`, **`register`** (CAGE), `refresh`, `me`. Stub / Keycloak / Cognito JWTs. |
+| `org` | `/api/org` | Company mission/products (incl. structured per-product build-prompts); CAGE profile fields; per-bid SBIR workspace; shared `proposal.md`; group collab. |
+| `topics` | `/api/topics` | DSIP proxy: `search` (`cycle`/`release`), `solicitations`, `releases`, `{id}` detail, questions, downloads, references. |
+| `topic_intel` | `/api/topics` | OCR → summary → fit for one topic (see below). Shares `/api/topics` prefix. |
+| `matches` | `/api/matches` | Resume → DSIP ranking (**Topics** home). Scan, list, per-topic `llm_reason`, rerank options. |
+| `catalog` | `/api/catalog` | Local topic catalog. `POST /refresh?skip_existing=true` = Fresh pull (insert-only). Enrich/signal helpers. |
+| `analysis` | `/api/analysis` | The Council (multi-agent) + bid brief + per-agent working-log chat. Enforces council score gate + optional daily caps. |
+| `curation` | `/api/curation` | **MASTER** (admin): review/edit/version/publish GLOBAL artifacts — OCR, tags, summary, objectives, program office. |
 | `team` | `/api/team` | Company roster. |
 | `tracker` | `/api/tracker` | Pipeline stages + outcomes (the bid tracker). |
 | `proposals` | `/api/proposals` | Proposal drafts + persona reviews. |
@@ -66,11 +65,11 @@ always included for human curation. Admin = `SCOUT_ADMINS` (all users when `AUTH
 | `POST /api/curation/topics/{id}/{kind}/revert` | `?sha=` `?model=` — make that version live. |
 | `POST /api/curation/topics/{id}/{kind}/discard` | Drop the draft. `?model=`. |
 
-## Inbox matches (`matches.py`)
+## Topics matches (`matches.py`)
 
 | Method + path | Client | Notes |
 |---------------|--------|-------|
-| `GET /api/matches` | `MatchesApi.list` | Ranked inbox; each row may include `llm_reason`. |
+| `GET /api/matches` | `MatchesApi.list` | Ranked Topics payload; each row may include `llm_reason`. |
 | `POST /api/matches/scan` | `MatchesApi.scan` | Re-rank. Writes `llm_reason` for top hits. |
 | `GET /api/matches/scan/status` | `MatchesApi.scanStatus` | Reconnectable progress. |
 | `POST /api/matches/{id}/reason` | `MatchesApi.reason` | JSON reason; `?force=` rewrites. Cached on the row. |
@@ -78,6 +77,14 @@ always included for human curation. Admin = `SCOUT_ADMINS` (all users when `AUTH
 
 Use the axios `api` client from `frontend/src/api/client.ts`. Full behavior:
 [`matching.md`](matching.md).
+
+## System policy (`system.py`)
+
+| Method + path | Notes |
+|---------------|-------|
+| `GET /api/system/health` | `mode`, `llm`, `storage`, LLM queue stats. |
+| `GET /api/system/policy` | `council_min_score`, `council_gate_enabled`, daily caps, `can_master_override`, `roles`. |
+| `GET /api/system/ollama` / `POST /api/system/ollama/pull` | Local provider only (400 on Bedrock). |
 
 ## Per-product build-prompts (`org.py`)
 
@@ -96,18 +103,24 @@ phrase extraction.
 ## Auth
 
 - Dev: `AUTH_DISABLED=true` → every request is `dev @ anthracite`; no token needed.
-- Prod: send `Authorization: Bearer <jwt>`. The backend verifies the Keycloak token locally
-  against the realm JWKS (RS256 + exp + issuer + audience). Stub tokens (`scout.<body>.<sig>`,
-  HMAC) are also accepted for scripted/dev use.
+- **Register:** `POST /api/auth/register` with username, password, company, **CAGE** (5
+  alphanumeric). Writes `companies/{id}/profile.json` as `pending_manual_review`. Stub mode
+  auto-hires; Keycloak mode returns “await manual review”.
+- Prod / cloud: send `Authorization: Bearer <jwt>`. Backend verifies Keycloak or Cognito JWKS
+  locally (RS256 + exp + issuer + audience). Stub tokens (`scout.<body>.<sig>`, HMAC) remain
+  for scripted/dev use.
+- Roles: `capture`, Master/`user_Master`, `super_admin` (owners from `SCOUT_OWNER_IDS`).
+  `can_master_override` unlocks council below the score gate.
 - Identity flows through a request-scoped contextvar (`current_identity()` in
   `app/identity.py`); the vault uses it to scope reads/writes and enforce company membership.
 
 ## Storage
 
-Persistence is the **vault** (`app/vault.py`): disk at `/data/vault` in dev, S3/SeaweedFS in
-prod, same key layout either way. Existence of a key is often the permission gate (e.g.
-`companies/{id}/employees/{you}` = employed). Full layout and ACL rules:
-[`../architecture/auth-and-storage.md`](../architecture/auth-and-storage.md).
+Persistence is the **vault** (`app/vault.py`): disk at `/data/vault` locally, Seaweed when
+`STORAGE_ENDPOINT` is set, real S3 in hybrid/cloud — same key layout. Existence of a key is
+often the permission gate (e.g. `companies/{id}/employees/{you}` = employed). Snapshot /
+Seaweed mirror: [`../scripts/README-vault-mirror.md`](../scripts/README-vault-mirror.md).
+Full layout: [`../architecture/auth-and-storage.md`](../architecture/auth-and-storage.md).
 
 ## Run / test
 

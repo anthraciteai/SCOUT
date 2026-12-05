@@ -1,7 +1,7 @@
-# Inbox matching
+# Topics matching
 
 How SCOUT ranks open SBIR/STTR topics and explains the score. This is the **cheap
-ranker** — not the Council.
+ranker** on the Topics home (`/`) — not the Council. (Older docs called this “Inbox”.)
 
 ## What it is supposed to do
 
@@ -29,7 +29,7 @@ the human-readable why.
 
 | Method + path | Client | Notes |
 |---------------|--------|-------|
-| `GET /api/matches` | `MatchesApi.list` (axios) | Inbox payload + `llm_reason` per row when present. |
+| `GET /api/matches` | `MatchesApi.list` (axios) | Topics payload + `llm_reason` per row when present. |
 | `POST /api/matches/scan` | `MatchesApi.scan` | Re-rank. Progress via `GET /api/matches/scan/status`. |
 | `POST /api/matches/{id}/reason` | `MatchesApi.reason` | JSON `{ topic_id, llm_reason }`. `?force=true` rewrites. |
 
@@ -56,12 +56,20 @@ use `MatchesApi.reason` through `frontend/src/api/client.ts`.
 - Click a ranked card (or **Why this matched**) to open `WhyMatched`.
 - Breakdown / scatter / deep-score top 5 run off the cached ranking (collapsible overview).
 
-## LLM notes (local gpt-oss)
+## Council vs ranker
 
-- Reasons use `ollama_client.chat_final` (stream collect). Non-streaming gpt-oss
+- Ranker scores are **not** the Council 0–100. Deep-score / council buttons on Topics
+  call analysis only when score ≥ `COUNCIL_MIN_SCORE` (default 20) or the user has
+  Master override (`GET /api/system/policy`).
+- Catalog enrich (LLM tags under `sbirs/{id}/llm/…`) is a separate background spend —
+  mirror the vault before wiping volumes.
+
+## LLM notes (local gpt-oss / Bedrock)
+
+- Local reasons use `ollama_client.chat_final` (stream collect). Non-streaming gpt-oss
   replies can return empty `content` even when the model answered.
 - Keep `think=False` and a high enough `num_predict` so the answer survives after
-  hidden reasoning.
+  hidden reasoning. Bedrock gpt-oss needs ample `maxTokens` for the same reason.
 - Only one GPU generation at a time on a 12 GB card (`LLM_MAX_INFLIGHT=1`).
 
 ## Code map

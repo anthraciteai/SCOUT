@@ -4,20 +4,21 @@ Anthracite AI's capture matcher: **drop your resume, qualified work comes to you
 
 SCOUT ranks open **DoD SBIR/STTR** topics against your profile, then lets you optionally run a
 **multi-agent LLM council** (Canari, Vein, Anthracite, Collier, Hewer, Flint, Davy) on the ones worth
-a closer look. Pipeline, live proposal feedback, and debrief OCR stay local — **Ollama**
-(`llama3.2:3b`) and **Docling**.
+a closer look.
 
 - **Frontend:** React + TypeScript + Vite + Axios (served by nginx)
-- **Backend:** FastAPI + httpx + SQLModel (SQLite)
-- **LLM:** host Ollama (`llama3.2:3b`, already on :11434)
+- **Backend:** FastAPI + httpx + SQLModel (SQLite locally; RDS in cloud)
+- **LLM:** **Ollama** locally (default `qwen3.5:9b`) or **Amazon Bedrock** in hybrid/cloud
 - **OCR / doc parsing:** Docling (with python-docx / pypdf fallbacks)
 - **Data source:** DSIP public API (`dodsbirsttr.mil`), proxied by the backend
+- **Vault:** disk, SeaweedFS, or real S3 (same key layout)
 
-The matcher does **not** run the council. Ranking is keyword overlap against DSIP search.
-Deep-score is an explicit button.
+The matcher does **not** run the council. Ranking is keyword/embedding overlap against DSIP.
+Deep-score is an explicit button and is gated by match score (default ≥ 20) unless you have a
+Master override role.
 
 > **New here (human or AI)? Start with [`docs/`](docs/README.md)** — pages, workflows, API,
-> inbox matching ([`docs/matching.md`](docs/matching.md)), topic intelligence — and
+> Topics matching ([`docs/matching.md`](docs/matching.md)), topic intelligence — and
 > [`AGENTS.md`](AGENTS.md) for coding-agent conventions.
 
 ---
@@ -41,11 +42,12 @@ Then open **http://localhost:8080**. Leave it running — you should not need to
 re-run compose to use the app.
 
 Ken, Jake, and Matt are seeded in the **anthracite** org. The UI starts as Dev;
-switch people at **Org → switch** or `/login`. Council and Flint results are
-cached under `sbir/{topic}/{company}/users/{you}/` so a second look does not
-re-run the LLM.
+switch people at **Company → switch** or `/login`. Register a new company with a
+**5-character CAGE** on `/login` (status starts as `pending_manual_review`).
+Council and Flint results are cached under `sbir/{topic}/{company}/users/{you}/`
+so a second look does not re-run the LLM.
 
-### Production overlay (Keycloak + SeaweedFS)
+### Production-shaped local (Keycloak + SeaweedFS)
 
 Not needed to prove the product locally:
 
@@ -70,6 +72,9 @@ the Keycloak JWT locally against the realm JWKS.
 - Private work: `sbir/{id}/anthracite/users/{ken|jake|matt}/`
 - Keycloak: http://localhost:8081 (admin/admin) · passwords = usernames
 
+**Keep enrichments:** catalog LLM tags live in `vault/sbirs/`. Snapshot or mirror to Seaweed
+before wiping volumes — [`scripts/README-vault-mirror.md`](scripts/README-vault-mirror.md).
+
 Details: [`architecture/auth-and-storage.md`](architecture/auth-and-storage.md).
 Workflow diagram: [`architecture/scout-data-workflow.png`](architecture/scout-data-workflow.png).
 Working-log (chat) diagram: [`architecture/agent-chat-log.png`](architecture/agent-chat-log.png).
@@ -80,55 +85,39 @@ Cross-suite architecture for agents lives in
 
 - Frontend: http://localhost:8080
 - Backend API + docs: http://localhost:8000/docs
-- Ollama: host process on http://127.0.0.1:11434 (not a SCOUT container)
+- Ollama: host process on http://127.0.0.1:11434, **or** compose GPU on **:11436**
 
 ### Keep it running
 
-Containers use `restart: unless-stopped`. Docker starts on boot, so SCOUT comes
-back after a reboot. A user systemd unit also runs `docker compose up -d` when
-you log in.
-
-```bash
-# one-time (already enabled on this laptop)
-systemctl --user enable --now scout.service
-
-# open later — no compose needed if it is already up
-xdg-open http://localhost:8080
-# or search "SCOUT" in the app launcher
-```
+Containers use `restart: unless-stopped`. On Linux laptops, Docker starts on boot and a user
+systemd unit can run `docker compose up -d` at login (`scripts/scout.service`). On Windows,
+start Docker Desktop and re-run compose (or leave containers set to restart).
 
 Do **not** `docker compose down` unless you intend to stop it. `Ctrl+C` in a
 foreground `docker compose up` will also stop the stack; use `-d` instead.
 
-### Hunt without looking
+### Hunt without looking (Linux helpers)
 
-SCOUT seeds an **Anthracite capabilities** pack (VEIN / CANARI / DAVY / Core) if
-no resume is on file, then ranks open DSIP topics on a timer (07:30 and 15:30,
-plus a few minutes after login). New fits get a desktop notification. Digest:
+Optional: SCOUT seeds an **Anthracite capabilities** pack if no resume is on file, then ranks
+open DSIP topics on a timer (`scripts/scout-scan.timer`). The council is never auto-run —
+only the cheap ranker.
 
-`~/.local/share/scout/inbox.md`
+### Pull the model (one time, local mode)
 
-The council is never auto-run — only the cheap ranker.
-
-```bash
-systemctl --user enable --now scout-scan.timer
-```
-
-### Pull the model (one time)
-
-This machine already has `llama3.2:3b` on the host snap. That is the default. To use 8b later:
+Default local chat model is `OLLAMA_MODEL=qwen3.5:9b`. Pull what you need:
 
 ```bash
-ollama pull llama3.1:8b
+ollama pull qwen3.5:9b
+# optional embed model for stronger ranking:
+ollama pull nomic-embed-text
 ```
 
-Then set `OLLAMA_MODEL=llama3.1:8b` in `.env` and recreate `scout-backend`.
-Do **not** start a second Ollama on :11434 — the snap already owns that port.
+Then set `OLLAMA_MODEL=…` in `.env` and recreate `scout-backend`.
+Do **not** start a second Ollama on :11434 if the host already owns that port.
 
-> **GPU:** local chat model is `OLLAMA_MODEL` (default `qwen3.5:9b` here). A 4 GB laptop
-> stays on `llama3.2:3b`. Heavier options (`gpt-oss:20b`) need `OLLAMA_NUM_CTX=4096` so the
-> 128k window does not blow the card; a few layers can spill into system RAM.
-> Cloud mode ignores both and uses `BEDROCK_MODEL_ID`.
+> **GPU:** keep `OLLAMA_NUM_CTX=4096` on a 12 GB card. Heavier options (`gpt-oss:20b`) need
+> that cap so the 128k window does not blow VRAM. Cloud/hybrid ignore Ollama and use
+> `BEDROCK_MODEL_ID`.
 
 ---
 
@@ -136,17 +125,15 @@ Do **not** start a second Ollama on :11434 — the snap already owns that port.
 
 1. **Profile** — upload **ME** (your resume: tools you have used) separately from the
    company / product pack. Flint only sparks from ME.
-2. **Inbox** — SCOUT extracts search terms, queries open/pre-release DSIP topics, and ranks
-   them by overlap. This is the default home screen. **Flint this topic** is optional and
-   does not run the rest of the council.
-3. **Deep-score (optional)** — run the council on the top 5 ranked matches, or on a single
-   card. Not automatic.
-4. **Browse** — catalog search if you already know a topic.
-5. **Pipeline** — move topics through the bid stages and record outcomes.
-6. **Proposals** — draft with **live LLM feedback**; talk to **Flint / Hewer / …** in a
-   working log (license blocks get substituted; turns are recorded). **Full review** also
-   uses the topic + debriefs.
-7. **Debriefs** — upload government feedback for lost bids; OCR + LLM turn it into reusable lessons.
+2. **Topics** (`/`) — SCOUT ranks open/pre-release DSIP topics by overlap and shows them in
+   one table (filters + re-rank + optional deep-score). Formerly “Inbox” + “Browse”.
+3. **Deep-score (optional)** — run the council on selected topics. Blocked when match score
+   &lt; `COUNCIL_MIN_SCORE` unless Master / `user_Master` / `super_admin`.
+4. **Pipeline** — move topics through the bid stages and record outcomes.
+5. **Proposals** — draft with **live LLM feedback**; talk to **Flint / Hewer / …** in a
+   working log. **Full review** also uses the topic + debriefs.
+6. **Debriefs** — upload government feedback for lost bids; OCR + LLM turn it into reusable lessons.
+7. **Master** (`/master`) — admins curate GLOBAL OCR/tags/summary/agent artifacts.
 
 ### The agents (council only)
 
@@ -165,28 +152,36 @@ Do **not** start a second Ollama on :11434 — the snap already owns that port.
 
 ## Configuration (`.env`)
 
+Prefer copying a mode file (`.env.example.local` / `.hybrid` / `.cloud`). Common vars:
+
 | Var | Default | Notes |
 |-----|---------|-------|
 | `SCOUT_MODE` | `local` | `local` = Ollama + disk/Seaweed. `cloud` = Bedrock + S3 |
 | `LLM_PROVIDER` | (from mode) | `ollama` or `bedrock`. Overrides `SCOUT_MODE` |
 | `STORAGE_BACKEND` | (from mode) | `disk` or `s3`. A `STORAGE_ENDPOINT` forces Seaweed-style S3 |
+| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | empty | Hybrid compose / cloud dry-run. Leave empty on EKS (IRSA) |
 | `BEDROCK_MODEL_ID` | `amazon.nova-lite-v1:0` | Used when the provider is Bedrock |
-| `BEDROCK_EMBED_MODEL_ID` | `amazon.titan-embed-text-v2:0` | Titan embeddings in cloud mode |
+| `BEDROCK_EMBED_MODEL_ID` | `amazon.titan-embed-text-v2:0` | Titan embeddings in Bedrock mode |
 | `DATABASE_URL` | sqlite in the container | `postgresql+psycopg://…` for RDS |
-| `AUTH_ISSUER` / `AUTH_JWKS_URL` | empty | Set both for Cognito. Empty keeps Keycloak |
-| `OLLAMA_BASE_URL` | `http://host.docker.internal:11434` | Host or in-compose Ollama |
-| `OLLAMA_MODEL` | `qwen3.5:9b` | Local mode only. Swap anytime (`ollama pull` + recreate backend). |
-| `OLLAMA_NUM_CTX` | `4096` | Context cap. Required for `gpt-oss:20b` on a 12 GB card |
-| `LLM_MAX_INFLIGHT` | `0` (auto) | Prompts running at once. Auto is 1 for Ollama, 8 for Bedrock. Others wait |
-| `LLM_MAX_QUEUE` | `32` | Waiting prompts before new ones get HTTP 503 |
-| `OLLAMA_FALLBACK_MODEL` | `llama3.1:8b` | Used if 3b is missing |
+| `AUTH_ISSUER` / `AUTH_JWKS_URL` | empty | Set both for Cognito. Empty keeps Keycloak / stub |
+| `SCOUT_OWNER_IDS` | `keny,ken` | Bootstrap `super_admin` |
+| `SCOUT_ADMINS` | empty | MASTER curation allow-list (everyone when `AUTH_DISABLED`) |
+| `COUNCIL_MIN_SCORE` | `20` | Match-score gate before council runs |
+| `COUNCIL_GATE_ENABLED` | `true` | Set `false` to disable the gate |
+| `COUNCIL_DAILY_USER_CAP` / `_COMPANY_CAP` | `0` | `0` = unlimited; cloud examples set caps |
+| `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Host snap, or `http://127.0.0.1:11436` with GPU compose |
+| `OLLAMA_MODEL` | `qwen3.5:9b` | Local mode only |
+| `OLLAMA_NUM_CTX` | `4096` | Context cap for 12 GB cards |
+| `LLM_MAX_INFLIGHT` | `0` (auto) | Auto is 1 for Ollama, 8 for Bedrock |
+| `LLM_MAX_QUEUE` | `32` | Waiting prompts before HTTP 503 |
+| `OLLAMA_FALLBACK_MODEL` | `llama3.1:8b` | Used if the primary model is missing |
 | `DSIP_BASE_URL` | `https://www.dodsbirsttr.mil/topics/api/public` | Upstream API |
 | `DSIP_USER_AGENT` | (browser UA) | Required — DSIP returns 403 without it |
-| `USE_DOCLING` | `true` | Set `false` to skip heavy Docling and use light extractors |
-| `BACKEND_PORT` | `8000` | |
-| `FRONTEND_PORT` | `8080` | |
+| `USE_DOCLING` | `true` | Set `false` to skip heavy Docling |
+| `BACKEND_PORT` / `FRONTEND_PORT` | `8000` / `8080` | |
 
-Kubernetes and the AWS split (what stays a container, what becomes a managed service) are in [`deploy/README.md`](deploy/README.md). The web image is nginx plus a prebuilt `frontend/dist` — run `npm run build` in `frontend/` before `docker build`.
+Kubernetes and the AWS split are in [`deploy/README.md`](deploy/README.md). The web image is
+nginx plus a prebuilt `frontend/dist` — run `npm run build` in `frontend/` before `docker build`.
 
 ---
 
@@ -211,6 +206,8 @@ npm run dev        # proxies /api -> http://localhost:8000
 
 ## Notes
 
-- All processing is local; nothing is sent to third-party LLM services.
+- **Local mode** keeps LLM + vault on the machine. **Hybrid/cloud** send prompts to Bedrock and
+  vault objects to S3 (or Seaweed when `STORAGE_ENDPOINT` is set).
 - The DSIP proxy only reads public topic data.
-- Data (SQLite + uploads) lives in the `app_data` Docker volume; models in `ollama_models`.
+- Data (SQLite + vault) lives in the `scout_app_data` Docker volume; Ollama weights in
+  `scout_ollama_models`; Seaweed mirror in `scout_seaweed_data`.

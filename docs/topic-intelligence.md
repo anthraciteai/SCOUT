@@ -6,7 +6,7 @@ Reader works, and how all of it is stored and scoped.
 Code: `backend/app/routers/topic_intel.py`, `frontend/src/pages/Workspace.tsx`,
 `frontend/src/components/EvidenceReader.tsx`, `frontend/src/lib/evidence.ts`.
 
-This is separate from the cheap Inbox ranker (`matcher.py`). The ranker is keyword/embedding
+This is separate from the cheap Topics ranker (`matcher.py`). The ranker is keyword/embedding
 overlap over DSIP *summary* JSON. Topic intelligence pulls the **full solicitation PDF** and
 runs OCR + the LLM.
 
@@ -64,7 +64,7 @@ migrated into the vault on first read, so nothing is re-OCR'd during the transit
   click. No model call.
 - `GET /api/topics/{id}/fit` returns your cached fit with **no model call**, so the Workspace
   can show an existing fit instantly on open.
-- `GET /api/topics/mine/fits?ids=…` tells the Inbox which topics you've already scored (gold
+- `GET /api/topics/mine/fits?ids=…` tells Topics which topics you've already scored (gold
   ring on the Opportunity map) — also no model call.
 - A forced re-score only re-runs the fit, never the OCR/summary.
 - Vault keys are the same on **disk**, **SeaweedFS**, or **S3** — only `STORAGE_*` changes.
