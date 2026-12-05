@@ -13,6 +13,7 @@ dist/
 # Data / uploads / db
 data/
 backend/data/
+backups/
 *.sqlite
 *.sqlite3
 *.db

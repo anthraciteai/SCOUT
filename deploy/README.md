@@ -84,3 +84,13 @@ Cloud pods need an IRSA role that can `s3:GetObject/PutObject/ListBucket` on the
 | Topic catalog | Live calls to the public DSIP API | Same egress from the cluster. Nothing on AWS replaces DSIP. | |
 
 Seaweed, Keycloak, and Ollama are in the local overlay only. The cloud overlay does not schedule them.
+
+## Vault / enrichment backup
+
+Catalog LLM tags (`vault/sbirs/…`, ~250+ requests) live in `scout_app_data`. Snapshot
+them before wiping volumes:
+
+- Tarball: `scripts/vault_mirror.py snapshot` → `backups/scout-vault-*.tar.gz` (gitignored)
+- Seaweed mirror: start `seaweedfs`, then `push` / `pull` — see [`scripts/README-vault-mirror.md`](../scripts/README-vault-mirror.md)
+
+Seaweed volume `scout_seaweed_data` is the durable local S3 copy of that vault.
