@@ -1,6 +1,7 @@
 """Scout Commons (app.commons) — the portable utility library."""
 from app.commons import (
     clamp01,
+    clamp_int,
     clean_str_list,
     dedupe,
     extract_json_object,
@@ -32,6 +33,13 @@ def test_to_bool_and_clamp01():
     assert to_bool("Yes") is True and to_bool("0") is False
     assert to_bool(None, default=True) is True
     assert clamp01(5) == 1.0 and clamp01(-1) == 0.0 and clamp01("bad") == 0.0
+
+
+def test_clamp_int_rounds_clamps_and_defaults():
+    assert clamp_int(7.6, 1, 9) == 8
+    assert clamp_int(99, 0, 10) == 10
+    assert clamp_int("bad", 0, 10, default=3) == 3
+    assert clamp_int(None, 0, 10) is None  # None default is allowed
 
 
 def test_clean_str_list_trims_caps_and_coerces_scalar():

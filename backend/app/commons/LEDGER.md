@@ -49,3 +49,4 @@ Canonical: `strip_html`, `tokenize`, `dedupe`, `STOPWORDS`.
 - **Grounding rule** `grounding.with_grounding` — already single-source; 🧭 domain.
 - **Roster block formatting** (`coach_logic._coach_roster_block`, huddle roster slim) — 🧭 domain.
 - **Plain-text LLM stream response** (`proposals/_common.stream`) — thin FastAPI wrapper; revisit if a 2nd caller appears.
+- **Slugify** `routers/org/products._slug` (`re.sub("[^a-z0-9]+","-",...)`) — portable; watch for a 2nd caller (catalog/identity) before extracting to `commons.text.slugify`.
