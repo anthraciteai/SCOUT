@@ -43,6 +43,7 @@ Canonical: `strip_html`, `tokenize`, `dedupe`, `STOPWORDS`.
 | Origin | Status |
 |---|---|
 | `matcher._strip_html` / `_tokens` / `_uniq` / `_STOP` | ✅ uses `strip_html` / `tokenize` / `dedupe` / `STOPWORDS` (legacy names aliased in `matcher/__init__`) |
+| `topic_intel.source._strip_html` | ⏳ identical to `commons.strip_html`; kept local for now (tests call `topic_intel._strip_html`) — swap body to `commons.strip_html` + alias when convenient |
 
 ## Candidate commons NOT yet extracted (watchlist)
 - **Topic summarization** `agents.summarize_topic` — reused by proposals, topic_intel. 🧭 domain (SBIR topic shape), keep in a SCOUT domain module, not commons.
