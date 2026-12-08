@@ -37,7 +37,7 @@ def _parse(token: str) -> Identity:
 
 @pytest.fixture(autouse=True)
 def _wire(monkeypatch):
-    monkeypatch.setattr(identity, "_get_jwk_client", lambda: _FakeJwkClient())
+    monkeypatch.setattr(identity.keycloak, "_get_jwk_client", lambda: _FakeJwkClient())
     monkeypatch.setattr(identity.settings, "keycloak_url", "http://kc:8080")
     monkeypatch.setattr(identity.settings, "keycloak_public_url", "")
     monkeypatch.setattr(identity.settings, "keycloak_realm", "scout")

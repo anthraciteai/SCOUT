@@ -30,7 +30,7 @@ Canonical: `sha16`, `sha_hex(data, n)` (accepts str or bytes).
 | `collab._util.content_sha` `[:16]` / `fingerprint` `[:24]` | ✅ use `sha16` / `sha_hex(.,24)` |
 | `me_versions` `[:16]` | ⏳ migrate with `me_update.py` |
 | `topics` etag `[:32]` (bytes) | ⏳ (use `sha_hex(data, 32)`) |
-| `identity`/`org_seed` HMAC + password hashes | 🧭 security-specific, leave as-is |
+| `identity.tokens` HMAC (`_b64`/`issue_token`) + `org_seed` password hashes | 🧭 security-specific, kept local (identity split into package, not commons) |
 
 ### `coerce` — defensive value coercion
 Canonical: `to_bool`, `clamp`, `clamp01`, `clamp_int`, `clean_str_list`.
