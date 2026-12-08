@@ -46,3 +46,10 @@ _shots/
 tmp/
 *.tsbuildinfo
 frontend/_walk_*.png
+
+# Playwright E2E artifacts
+frontend/tests/e2e/.auth/
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+frontend/.playwright/
