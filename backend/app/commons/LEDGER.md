@@ -25,7 +25,8 @@ Canonical: `sha16`, `sha_hex(data, n)` (accepts str or bytes).
 | Origin | Status |
 |---|---|
 | `routers/proposals/_common.sha16` | ✅ re-exports `commons.sha16` |
-| `me_versions` `[:16]`, `catalog` ×3, `collab` `[:16]`/`[:24]`, `vault` `[:16]` | ⏳ migrate with each file |
+| `vault.versions.put_blob` `[:16]` | ✅ uses `sha16` |
+| `me_versions` `[:16]`, `catalog` ×3, `collab` `[:16]`/`[:24]` | ⏳ migrate with each file |
 | `topics` etag `[:32]` (bytes) | ⏳ (use `sha_hex(data, 32)`) |
 | `identity`/`org_seed` HMAC + password hashes | 🧭 security-specific, leave as-is |
 
