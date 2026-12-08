@@ -27,7 +27,8 @@ Canonical: `sha16`, `sha_hex(data, n)` (accepts str or bytes).
 | `routers/proposals/_common.sha16` | ✅ re-exports `commons.sha16` |
 | `vault.versions.put_blob` `[:16]` | ✅ uses `sha16` |
 | `catalog.fingerprints.fingerprint`/`content_sha` + `catalog.tags.write_resume_tags` (×3) | ✅ use `sha16` |
-| `me_versions` `[:16]`, `collab` `[:16]`/`[:24]` | ⏳ migrate with each file |
+| `collab._util.content_sha` `[:16]` / `fingerprint` `[:24]` | ✅ use `sha16` / `sha_hex(.,24)` |
+| `me_versions` `[:16]` | ⏳ migrate with `me_update.py` |
 | `topics` etag `[:32]` (bytes) | ⏳ (use `sha_hex(data, 32)`) |
 | `identity`/`org_seed` HMAC + password hashes | 🧭 security-specific, leave as-is |
 
@@ -50,4 +51,5 @@ Canonical: `strip_html`, `tokenize`, `dedupe`, `STOPWORDS`.
 - **Grounding rule** `grounding.with_grounding` — already single-source; 🧭 domain.
 - **Roster block formatting** (`coach_logic._coach_roster_block`, huddle roster slim) — 🧭 domain.
 - **Plain-text LLM stream response** (`proposals/_common.stream`) — thin FastAPI wrapper; revisit if a 2nd caller appears.
+- **Collab tokenizer** `collab.cards._tokens` / `_STOP` — token regex intentionally allows tool symbols (`+.#/-`) and a collab-specific stopword set, so it is NOT the same as `commons.tokenize`. 🧭 domain; keep local.
 - **Slugify** `routers/org/products._slug` (`re.sub("[^a-z0-9]+","-",...)`) — portable; watch for a 2nd caller (catalog/identity) before extracting to `commons.text.slugify`.
