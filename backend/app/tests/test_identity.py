@@ -120,6 +120,9 @@ def test_cognito_username_and_groups(monkeypatch):
 
 
 def test_company_from_groups_fallback():
-    assert identity._company_from_groups(["capture"]) == "anthracite"
-    assert identity._company_from_groups([]) == "anthracite"
-    assert identity._company_from_groups(["capture", "acme"]) == "acme"
+    # Second arg is the JWT claims dict (checked first for an explicit company).
+    assert identity._company_from_groups(["capture"], {}) == "anthracite"
+    assert identity._company_from_groups([], {}) == "anthracite"
+    assert identity._company_from_groups(["capture", "acme"], {}) == "acme"
+    # An explicit company claim wins over group inference.
+    assert identity._company_from_groups(["capture"], {"company_id": "Beta"}) == "beta"

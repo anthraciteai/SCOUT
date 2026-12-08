@@ -5,6 +5,7 @@ later requests hit the JWK-validation path), not a stub token. In dev mode it
 still gets a stub token. Keycloak + vault are mocked.
 """
 import asyncio
+import json
 
 import pytest
 
@@ -18,6 +19,16 @@ class FakeVault:
 
     def read_text(self, key):
         return self.store.get(key, "")
+
+    def read_json(self, key):
+        # Mirror the real Vault: parsed JSON, or None when absent/invalid.
+        raw = self.store.get(key, "")
+        if not raw.strip():
+            return None
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError:
+            return None
 
     def write_text(self, key, val):
         self.store[key] = val
