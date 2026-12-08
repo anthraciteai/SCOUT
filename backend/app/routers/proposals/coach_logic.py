@@ -1,7 +1,9 @@
 """Pure logic for the per-requirement drafting coach (no I/O, unit-tested)."""
-from typing import Any
-
+from ...commons.coerce import clamp01, clean_str_list, to_bool
 from .schemas import CoachRequest
+
+# Back-compat alias — this module historically exposed `_coach_bool`.
+_coach_bool = to_bool
 
 
 def _coach_roster_block(roster: list) -> str:
@@ -67,31 +69,13 @@ def _build_coach_prompt(body: CoachRequest, me_text: str, roster: list, topic_ct
     return "\n".join(p for p in parts if p)
 
 
-def _coach_bool(x: Any, default: bool = False) -> bool:
-    if isinstance(x, bool):
-        return x
-    if x is None:
-        return default
-    return str(x).strip().lower() in ("true", "yes", "1")
-
-
 def _normalize_coach(data: dict) -> dict:
-    missing = data.get("missing")
-    if isinstance(missing, str):
-        missing = [missing] if missing.strip() else []
-    elif not isinstance(missing, list):
-        missing = []
-    missing = [str(m).strip() for m in missing if str(m).strip()][:6]
-    try:
-        conf = max(0.0, min(1.0, float(data.get("confidence"))))
-    except (TypeError, ValueError):
-        conf = 0.0
     return {
-        "sufficient": _coach_bool(data.get("sufficient")),
+        "sufficient": to_bool(data.get("sufficient")),
         "verdict": str(data.get("verdict") or "").strip(),
-        "missing": missing,
+        "missing": clean_str_list(data.get("missing"), 6),
         "suggestion": str(data.get("suggestion") or "").strip(),
-        "grounded": _coach_bool(data.get("grounded")),
-        "is_true_gap": _coach_bool(data.get("is_true_gap")),
-        "confidence": conf,
+        "grounded": to_bool(data.get("grounded")),
+        "is_true_gap": to_bool(data.get("is_true_gap")),
+        "confidence": clamp01(data.get("confidence")),
     }

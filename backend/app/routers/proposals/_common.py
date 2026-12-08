@@ -1,11 +1,13 @@
 """Small shared helpers used by more than one proposals sub-router."""
-import hashlib
 from typing import Optional
 
 from fastapi.responses import StreamingResponse
 
 from ... import dsip, ollama_client
 from ...agents import summarize_topic
+from ...commons.hashing import sha16  # re-exported for sub-routers
+
+__all__ = ["build_topic_context", "stream", "sha16"]
 
 
 async def build_topic_context(topic_id: Optional[str]) -> str:
@@ -29,8 +31,3 @@ def stream(system: str, prompt: str) -> StreamingResponse:
             yield chunk
 
     return StreamingResponse(gen(), media_type="text/plain; charset=utf-8")
-
-
-def sha16(text: str) -> str:
-    """Stable 16-char content hash used to tag review/task snapshots."""
-    return hashlib.sha256((text or "").encode("utf-8")).hexdigest()[:16]

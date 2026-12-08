@@ -5,12 +5,12 @@ bite-size, dependency-linked tasks. The generate endpoint refuses to run on a
 stub draft so users don't waste an LLM turn on nothing.
 """
 import json
-import re
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlmodel import Session, select
 
 from ... import ollama_client
+from ...commons.jsonx import extract_json_object
 from ...db import get_session
 from ...models import Proposal, ProposalTaskPlan
 from ._common import build_topic_context, sha16
@@ -19,30 +19,6 @@ from .prompts import TASK_PLAN_INSTRUCTIONS, TASK_PLAN_SYSTEM
 router = APIRouter(prefix="/api/proposals", tags=["proposals"])
 
 TASK_PLAN_MIN_CHARS = 1500  # below this the draft is a stub — refuse politely
-
-
-def _safe_json(text: str) -> dict:
-    """Extract the first JSON object we can find, tolerant of stray prose."""
-    if not text:
-        return {}
-    text = text.strip()
-    m = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
-    if m:
-        try:
-            return json.loads(m.group(1))
-        except json.JSONDecodeError:
-            pass
-    i = text.find("{")
-    j = text.rfind("}")
-    if i >= 0 and j > i:
-        try:
-            return json.loads(text[i : j + 1])
-        except json.JSONDecodeError:
-            pass
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        return {}
 
 
 def _serialize_plan(row: ProposalTaskPlan) -> dict:
@@ -119,7 +95,7 @@ async def generate_task_plan(pid: int, session: Session = Depends(get_session)):
     collected: list[str] = []
     async for chunk in ollama_client.chat_stream(TASK_PLAN_SYSTEM, prompt, temperature=0.2):
         collected.append(chunk)
-    plan = _safe_json("".join(collected))
+    plan = extract_json_object("".join(collected))
     if not plan or "tasks" not in plan:
         raise HTTPException(status_code=502, detail="LLM did not return a usable task plan. Try again.")
     try:
