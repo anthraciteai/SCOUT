@@ -15,7 +15,7 @@ Canonical: `extract_json_object`, `strip_code_fence`, `payload_empty`.
 |---|---|
 | `json_extract.extract_json_object` / `payload_empty` | ✅ moved here; `json_extract.py` is now a shim |
 | `routers/proposals/tasks._safe_json` | ✅ uses `extract_json_object` |
-| `agents._safe_json` (used by matcher, catalog, collab, topic_intel) | ⏳ migrate with `agents.py` |
+| `agents._safe_json` (used by matcher, catalog, collab, topic_intel) | ✅ now wraps `extract_json_object` (name kept for callers) |
 | `bedrock_client.strip_json_fence` | ⏳ migrate with `bedrock_client.py` |
 | `matcher.reasons._strip_fence` | ✅ uses `strip_code_fence` |
 | `matcher.reasons._parse_reason_json` | ✅ uses `extract_json_object` (verdict-merge stays domain) |
@@ -30,11 +30,11 @@ Canonical: `sha16`, `sha_hex(data, n)` (accepts str or bytes).
 | `identity`/`org_seed` HMAC + password hashes | 🧭 security-specific, leave as-is |
 
 ### `coerce` — defensive value coercion
-Canonical: `to_bool`, `clamp`, `clamp01`, `clean_str_list`.
+Canonical: `to_bool`, `clamp`, `clamp01`, `clamp_int`, `clean_str_list`.
 | Origin | Status |
 |---|---|
 | `routers/proposals/coach_logic._coach_bool` + confidence/missing normalize | ✅ uses `to_bool` / `clamp01` / `clean_str_list` |
-| `agents._clamp_trl` (int clamp) | ⏳ migrate with `agents.py` |
+| `agents.normalize._clamp_trl` / `_flint_score` / brief confidence + odds clamps | ✅ use `clamp_int` (added for int-with-default clamping) |
 
 ### `text` — keyword/search normalization
 Canonical: `strip_html`, `tokenize`, `dedupe`, `STOPWORDS`.
