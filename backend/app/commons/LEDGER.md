@@ -28,7 +28,7 @@ Canonical: `sha16`, `sha_hex(data, n)` (accepts str or bytes).
 | `vault.versions.put_blob` `[:16]` | ✅ uses `sha16` |
 | `catalog.fingerprints.fingerprint`/`content_sha` + `catalog.tags.write_resume_tags` (×3) | ✅ use `sha16` |
 | `collab._util.content_sha` `[:16]` / `fingerprint` `[:24]` | ✅ use `sha16` / `sha_hex(.,24)` |
-| `me_versions` `[:16]` | ⏳ migrate with `me_update.py` |
+| `me_versions` `[:16]` | ⏳ separate `me_versions.py` (not in the <300 split set); migrate its `content_sha` to `sha16` next time it's touched |
 | `topics` etag `[:32]` (bytes) | ⏳ (use `sha_hex(data, 32)`) |
 | `identity.tokens` HMAC (`_b64`/`issue_token`) + `org_seed` password hashes | 🧭 security-specific, kept local (identity split into package, not commons) |
 
