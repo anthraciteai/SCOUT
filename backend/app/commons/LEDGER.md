@@ -17,7 +17,8 @@ Canonical: `extract_json_object`, `strip_code_fence`, `payload_empty`.
 | `routers/proposals/tasks._safe_json` | ✅ uses `extract_json_object` |
 | `agents._safe_json` (used by matcher, catalog, collab, topic_intel) | ⏳ migrate with `agents.py` |
 | `bedrock_client.strip_json_fence` | ⏳ migrate with `bedrock_client.py` |
-| `matcher._strip_fence` / `_parse_reason_json` | ⏳ migrate with `matcher.py` |
+| `matcher.reasons._strip_fence` | ✅ uses `strip_code_fence` |
+| `matcher.reasons._parse_reason_json` | ✅ uses `extract_json_object` (verdict-merge stays domain) |
 
 ### `hashing` — stable content hashes
 Canonical: `sha16`, `sha_hex(data, n)` (accepts str or bytes).
@@ -39,7 +40,7 @@ Canonical: `to_bool`, `clamp`, `clamp01`, `clean_str_list`.
 Canonical: `strip_html`, `tokenize`, `dedupe`, `STOPWORDS`.
 | Origin | Status |
 |---|---|
-| `matcher._strip_html` / `_tokens` / `_uniq` / `_STOP` | ⏳ migrate with `matcher.py` (behavior copied verbatim for drop-in) |
+| `matcher._strip_html` / `_tokens` / `_uniq` / `_STOP` | ✅ uses `strip_html` / `tokenize` / `dedupe` / `STOPWORDS` (legacy names aliased in `matcher/__init__`) |
 
 ## Candidate commons NOT yet extracted (watchlist)
 - **Topic summarization** `agents.summarize_topic` — reused by proposals, topic_intel. 🧭 domain (SBIR topic shape), keep in a SCOUT domain module, not commons.
