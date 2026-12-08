@@ -1,10 +1,23 @@
 import { btn, card, cx, empty, kv, pill, row, spread, subtitle, tagCls, textMeta } from "../ui";
 import { useEffect, useRef, useState } from "react";
-import { CatalogApi, MatchesApi, ResumeApi } from "../api";
+import { CatalogApi, MatchesApi, ResumeApi, type MeUpdateResponse } from "../api";
 import type { MatchingSignal } from "../api";
-import type { ResumeInfo } from "../types";
+import type { MeVersionMeta, ResumeInfo } from "../types";
 import { useToast } from "../toast";
-import { confirmRerank } from "../matchRank";
+import ConfirmBox from "../components/ConfirmBox";
+import RerankDialog from "../components/RerankDialog";
+import type { ScanBody } from "../api";
+
+const SLOT_LABELS: Record<string, string> = {
+  tools: "Tools / stack",
+  outcome: "Outcome / metric",
+  why: "Why it matters",
+};
+
+type PendingConfirm =
+  | { kind: "restore"; sha: string }
+  | { kind: "delete"; id: number }
+  | null;
 
 export default function Profile() {
   const [resumes, setResumes] = useState<ResumeInfo[]>([]);
@@ -19,9 +32,62 @@ export default function Profile() {
   const [signal, setSignal] = useState<MatchingSignal | null>(null);
   const [signalBusy, setSignalBusy] = useState(false);
   const [lastFile, setLastFile] = useState("");
+  const [versions, setVersions] = useState<MeVersionMeta[]>([]);
+  const [contentSha, setContentSha] = useState<string>("");
+  const [selectedSha, setSelectedSha] = useState<string>("");
+  const [pdfUrl, setPdfUrl] = useState<string>("");
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pending, setPending] = useState<PendingConfirm>(null);
+  const [rerankOpen, setRerankOpen] = useState(false);
+
+  // Update-ME chat (hard-capped: slots → confirm → 1 draft)
+  const [updNote, setUpdNote] = useState("");
+  const [updThread, setUpdThread] = useState("");
+  const [updStatus, setUpdStatus] = useState<MeUpdateResponse["status"] | "">("");
+  const [updQuestions, setUpdQuestions] = useState<{ slot: string; text: string }[]>([]);
+  const [updAnswers, setUpdAnswers] = useState<Record<string, string>>({});
+  const [updFacts, setUpdFacts] = useState<string[]>([]);
+  const [updWarnings, setUpdWarnings] = useState<string[]>([]);
+  const [updDraft, setUpdDraft] = useState("");
+  const [updSummary, setUpdSummary] = useState("");
+  const [updBusy, setUpdBusy] = useState(false);
+  const [editingFacts, setEditingFacts] = useState(false);
+  const [factsEdit, setFactsEdit] = useState("");
+
   const meFile = useRef<HTMLInputElement>(null);
   const companyFile = useRef<HTMLInputElement>(null);
   const toast = useToast();
+
+  function toastPublish(r: ResumeInfo | { deduped?: boolean; content_sha?: string | null; sha?: string }) {
+    const sha = ("content_sha" in r && r.content_sha) || ("sha" in r && r.sha) || "";
+    if (r.deduped) toast(`Already on file (same content)${sha ? ` · ${sha}` : ""}`);
+    else toast(sha ? `Saved new version ${sha}` : "Saved ME");
+  }
+
+  function applyUpdate(res: MeUpdateResponse) {
+    setUpdThread(res.thread_id);
+    setUpdStatus(res.status);
+    setUpdQuestions(res.questions || []);
+    setUpdFacts(res.facts || []);
+    setUpdWarnings(res.warnings || []);
+    setUpdDraft(res.draft_me || "");
+    setUpdSummary(res.change_summary || "");
+    if (res.status === "confirm") setEditingFacts(false);
+  }
+
+  function resetUpdate() {
+    setUpdNote("");
+    setUpdThread("");
+    setUpdStatus("");
+    setUpdQuestions([]);
+    setUpdAnswers({});
+    setUpdFacts([]);
+    setUpdWarnings([]);
+    setUpdDraft("");
+    setUpdSummary("");
+    setEditingFacts(false);
+    setFactsEdit("");
+  }
 
   async function loadSignal() {
     try {
@@ -46,7 +112,27 @@ export default function Profile() {
     } else if (act?.text && act.kind !== "company") {
       setText(act.text);
     }
+    const sha = mine?.content_sha || "";
+    setContentSha(sha);
+    setVersions(mine?.versions || []);
+    if (sha) setSelectedSha((prev) => prev || sha);
+    try {
+      const v = await ResumeApi.versions();
+      setVersions(v.versions || []);
+      if (v.current?.sha) {
+        setContentSha(String(v.current.sha));
+        setSelectedSha((prev) => prev || String(v.current.sha));
+      }
+    } catch {
+      /* optional when signed out */
+    }
   }
+
+  useEffect(() => {
+    return () => {
+      if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+    };
+  }, [pdfUrl]);
 
   useEffect(() => {
     loadAll();
@@ -73,10 +159,12 @@ export default function Profile() {
     setBusy(true);
     setStep("Saving ME markdown…");
     try {
-      await ResumeApi.fromText(name || "ME", text, "me");
+      const r = await ResumeApi.fromText(name || "ME", text, "me");
+      toastPublish(r);
       await loadAll();
       await loadSignal();
-      toast("Saved as ME — re-tag or re-rank when ready");
+    } catch (e: any) {
+      toast(e?.response?.data?.detail || e.message || "Save failed", "error");
     } finally {
       setBusy(false);
       setStep("");
@@ -97,13 +185,13 @@ export default function Profile() {
       const r = await ResumeApi.upload(file, "ME", "me");
       setText(r.text || "");
       if (meFile.current) meFile.current.value = "";
+      toastPublish(r);
       await loadAll();
       setStep("2/3 · Generating match tags…");
       await CatalogApi.refreshSignal();
       await loadSignal();
       setTimeout(loadSignal, 5000);
       setStep("3/3 · Done — review text + tags, then re-rank");
-      toast(`OCR’d ${file.name} → ${(r.text || "").length.toLocaleString()} chars. Tags updating.`);
     } catch (e: any) {
       toast(e?.response?.data?.detail || e.message || "Upload/OCR failed", "error");
       setStep("");
@@ -138,24 +226,30 @@ export default function Profile() {
     toast("Marked as ME");
   }
   async function remove(id: number) {
-    if (!confirm("Delete this profile?")) return;
-    await ResumeApi.remove(id);
-    await loadAll();
+    setPending({ kind: "delete", id });
   }
 
-  async function rerank() {
-    if (!confirmRerank()) return;
+  async function runRerank(body: ScanBody) {
     setRanking(true);
-    setStep("Re-ranking open topics against ME…");
+    setStep("Re-ranking open topics against chosen pack…");
     try {
-      const data = await MatchesApi.scan({ force_extract: true });
-      toast(`Cached ${data.matches.length} ranked topics`);
+      const data = await MatchesApi.scan(body);
+      toast(
+        data.cached
+          ? `Loaded cached ranking (${data.matches.length} topics)`
+          : `Cached ${data.matches.length} ranked topics`
+      );
+      setRerankOpen(false);
     } catch (e: any) {
       toast(e?.response?.data?.detail || e.message || "Re-rank failed", "error");
     } finally {
       setRanking(false);
       setStep("");
     }
+  }
+
+  function rerank() {
+    setRerankOpen(true);
   }
 
   async function extract() {
@@ -171,6 +265,168 @@ export default function Profile() {
       setExtracting(false);
     }
   }
+
+  async function startUpdate() {
+    if (!updNote.trim()) {
+      toast("Describe the project or change first", "error");
+      return;
+    }
+    setUpdBusy(true);
+    try {
+      const res = await ResumeApi.updateStart(updNote.trim());
+      applyUpdate(res);
+      if (res.status === "need_info") toast("Fill the slot fields (Return 1)");
+      else toast("Confirm facts before polish (Return 2)");
+    } catch (e: any) {
+      toast(e?.response?.data?.detail || e.message || "Update start failed", "error");
+    } finally {
+      setUpdBusy(false);
+    }
+  }
+
+  async function submitAnswers(skip = false) {
+    if (!updThread) return;
+    setUpdBusy(true);
+    try {
+      const res = await ResumeApi.updateAnswer(updThread, updAnswers, skip);
+      applyUpdate(res);
+      toast("Confirm: polish only these facts");
+    } catch (e: any) {
+      toast(e?.response?.data?.detail || e.message || "Answer failed", "error");
+    } finally {
+      setUpdBusy(false);
+    }
+  }
+
+  async function confirmPolish() {
+    if (!updThread) return;
+    setUpdBusy(true);
+    setStep("Polishing ME (one LLM call)…");
+    try {
+      const facts = editingFacts
+        ? factsEdit.split("\n").map((s) => s.trim()).filter(Boolean)
+        : undefined;
+      const res = await ResumeApi.updateConfirm(updThread, true, facts);
+      applyUpdate(res);
+      toast(res.change_summary || "Draft ready — accept or reject");
+    } catch (e: any) {
+      toast(e?.response?.data?.detail || e.message || "Confirm/draft failed", "error");
+    } finally {
+      setUpdBusy(false);
+      setStep("");
+    }
+  }
+
+  async function acceptDraft() {
+    if (!updThread) return;
+    setUpdBusy(true);
+    try {
+      const res = await ResumeApi.updateAccept(updThread);
+      toastPublish(res);
+      if (res.text) setText(res.text);
+      resetUpdate();
+      await loadAll();
+      await loadSignal();
+    } catch (e: any) {
+      toast(e?.response?.data?.detail || e.message || "Accept failed", "error");
+    } finally {
+      setUpdBusy(false);
+    }
+  }
+
+  async function rejectDraft() {
+    if (!updThread) return;
+    setUpdBusy(true);
+    try {
+      await ResumeApi.updateReject(updThread);
+      resetUpdate();
+      toast("Draft discarded");
+    } catch (e: any) {
+      toast(e?.response?.data?.detail || e.message || "Reject failed", "error");
+    } finally {
+      setUpdBusy(false);
+    }
+  }
+
+  async function restoreSha(sha: string) {
+    setBusy(true);
+    try {
+      const r = await ResumeApi.restoreVersion(sha);
+      toastPublish(r);
+      setSelectedSha(r.sha || sha);
+      await loadAll();
+      await loadSignal();
+      await loadPdfPreview(r.sha || sha);
+    } catch (e: any) {
+      toast(e?.response?.data?.detail || e.message || "Restore failed", "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function downloadPdf(sha?: string) {
+    try {
+      await ResumeApi.downloadPdf(sha);
+      toast("PDF download started");
+    } catch (e: any) {
+      toast(e?.response?.data?.detail || e.message || "PDF export failed", "error");
+    }
+  }
+
+  async function loadPdfPreview(sha?: string) {
+    setPdfBusy(true);
+    try {
+      const url = await ResumeApi.previewPdfBlobUrl(sha);
+      setPdfUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return url;
+      });
+    } catch (e: any) {
+      toast(e?.response?.data?.detail || e.message || "PDF preview failed", "error");
+    } finally {
+      setPdfBusy(false);
+    }
+  }
+
+  function selectVersion(sha: string) {
+    setSelectedSha(sha);
+    void loadPdfPreview(sha);
+  }
+
+  async function applyPending() {
+    const p = pending;
+    setPending(null);
+    if (!p) return;
+    if (p.kind === "restore") {
+      await restoreSha(p.sha);
+      return;
+    }
+    if (p.kind === "delete") {
+      await ResumeApi.remove(p.id);
+      await loadAll();
+    }
+  }
+
+  const confirmCopy: {
+    title: string;
+    body?: string;
+    confirmLabel?: string;
+    danger?: boolean;
+  } | null =
+    pending?.kind === "restore"
+      ? {
+          title: "Use this ME version?",
+          body: `Make ${pending.sha} the live ME (matcher / Flint read this).`,
+          confirmLabel: "Use selected",
+        }
+      : pending?.kind === "delete"
+        ? {
+            title: "Delete this profile?",
+            body: "Removes the SQLite resume row. Vault ME versions stay.",
+            confirmLabel: "Delete",
+            danger: true,
+          }
+        : null;
 
   const extractData = (me || active)?.extract;
   const company = resumes.find((r) => r.kind !== "me");
@@ -207,6 +463,7 @@ export default function Profile() {
           <h2 style={{ margin: 0 }}>ME — resume OCR</h2>
           <span className={pill(meChars > 800 ? "green" : "yellow")}>
             {meChars.toLocaleString()} chars
+            {contentSha ? ` · ${contentSha}` : ""}
           </span>
         </div>
         <p className={textMeta} style={{ marginTop: 0 }}>
@@ -236,6 +493,16 @@ export default function Profile() {
           <button className={btn({ variant: "ghost" })} onClick={saveMe} disabled={busy || !text.trim()}>
             Save ME text
           </button>
+          <button
+            className={btn({ variant: "ghost" })}
+            onClick={() => loadPdfPreview(selectedSha || contentSha || undefined)}
+            disabled={!text.trim() || pdfBusy}
+          >
+            {pdfBusy ? "Loading PDF…" : "Preview PDF"}
+          </button>
+          <button className={btn({ variant: "ghost" })} onClick={() => downloadPdf(selectedSha || undefined)} disabled={!text.trim()}>
+            Download PDF
+          </button>
           <button className={btn({ variant: "ghost" })} onClick={refreshSignal} disabled={signalBusy || busy}>
             {signalBusy ? "Tagging…" : "3 · Re-generate tags"}
           </button>
@@ -245,7 +512,245 @@ export default function Profile() {
         </div>
         <p className={textMeta} style={{ margin: "8px 0 0" }}>
           Saving alone does not re-score SBIRs. Re-rank walks open topics against this ME pack.
+          Duplicate content reuses the same checksum version.
         </p>
+      </div>
+
+      {(versions.length > 0 || contentSha) && (
+        <div className={card}>
+          <div className={cx(row, spread)} style={{ marginBottom: 8 }}>
+            <h2 style={{ margin: 0 }}>ME versions</h2>
+            <span className={textMeta}>current {contentSha || "—"}</span>
+          </div>
+          <p className={textMeta} style={{ marginTop: 0 }}>
+            Select a version (radio). Preview stays in the box below — no browser popup.
+          </p>
+          {versions.length === 0 ? (
+            <div className={empty} style={{ padding: 12 }}>No version snapshots yet — save ME once.</div>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th style={{ width: 36 }}></th>
+                  <th>sha</th>
+                  <th>source</th>
+                  <th>when</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {versions.slice(0, 12).map((v) => (
+                  <tr
+                    key={v.sha}
+                    onClick={() => selectVersion(v.sha)}
+                    style={{
+                      cursor: "pointer",
+                      background: selectedSha === v.sha ? "rgba(47, 207, 122, 0.08)" : undefined,
+                    }}
+                  >
+                    <td>
+                      <input
+                        type="radio"
+                        name="me-version"
+                        checked={selectedSha === v.sha}
+                        onChange={() => selectVersion(v.sha)}
+                        aria-label={`Select ${v.sha}`}
+                      />
+                    </td>
+                    <td>
+                      <code>{v.sha}</code>
+                      {v.is_current ? <span className={pill("green")} style={{ marginLeft: 6 }}>current</span> : null}
+                    </td>
+                    <td>{v.source || "—"}</td>
+                    <td className={textMeta}>{v.created_at ? String(v.created_at).slice(0, 19) : "—"}</td>
+                    <td>
+                      <button
+                        className={btn({ variant: "ghost", size: "sm" })}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          downloadPdf(v.sha);
+                        }}
+                      >
+                        download
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <div className={row} style={{ marginTop: 10 }}>
+            <button
+              className={btn()}
+              disabled={!selectedSha || busy || selectedSha === contentSha}
+              onClick={() => selectedSha && setPending({ kind: "restore", sha: selectedSha })}
+            >
+              Use selected as current
+            </button>
+            <button
+              className={btn({ variant: "ghost" })}
+              disabled={!selectedSha || pdfBusy}
+              onClick={() => loadPdfPreview(selectedSha)}
+            >
+              {pdfBusy ? "Loading…" : "Show PDF in box"}
+            </button>
+          </div>
+          {(pdfUrl || pdfBusy) && (
+            <div style={{ marginTop: 12, border: "1px solid var(--border, #334)", borderRadius: 6, overflow: "hidden" }}>
+              <div className={cx(row, spread)} style={{ padding: "6px 10px", background: "rgba(0,0,0,0.25)" }}>
+                <span className={textMeta}>PDF · {selectedSha || contentSha || "current"}</span>
+                <button
+                  className={btn({ variant: "ghost", size: "sm" })}
+                  onClick={() => {
+                    setPdfUrl((prev) => {
+                      if (prev) URL.revokeObjectURL(prev);
+                      return "";
+                    });
+                  }}
+                >
+                  Close
+                </button>
+              </div>
+              {pdfBusy && !pdfUrl ? (
+                <div className={empty} style={{ padding: 24 }}>Loading PDF…</div>
+              ) : (
+                <iframe
+                  title="ME PDF preview"
+                  src={pdfUrl}
+                  style={{ width: "100%", height: 560, border: 0, background: "#111" }}
+                />
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className={card}>
+        <h2 style={{ marginTop: 0 }}>Update ME</h2>
+        <p className={textMeta} style={{ marginTop: 0 }}>
+          Short project note → optional slot fields → confirm polish-only → one draft. Never invents tools or metrics.
+        </p>
+
+        {(!updStatus || updStatus === "rejected") && (
+          <>
+            <textarea
+              rows={4}
+              value={updNote}
+              onChange={(e) => setUpdNote(e.target.value)}
+              placeholder="What changed? e.g. Shipped PX4 GCS bridge on Android NDK; cut latency 30% for ATAK edge ops…"
+              style={{ width: "100%", fontSize: 13.5 }}
+            />
+            <div className={row} style={{ marginTop: 8 }}>
+              <button className={btn()} onClick={startUpdate} disabled={updBusy || !updNote.trim()}>
+                {updBusy ? "…" : "Start update"}
+              </button>
+            </div>
+          </>
+        )}
+
+        {updStatus === "need_info" && (
+          <div style={{ marginTop: 12 }}>
+            <div className={kv} style={{ marginBottom: 8 }}>Return 1 — fill slots (or skip)</div>
+            {updQuestions.map((q) => (
+              <div key={q.slot} style={{ marginBottom: 10 }}>
+                <label className={textMeta}>{SLOT_LABELS[q.slot] || q.slot}</label>
+                <div style={{ fontSize: 13, margin: "2px 0 4px" }}>{q.text}</div>
+                <input
+                  value={updAnswers[q.slot] || ""}
+                  onChange={(e) => setUpdAnswers((a) => ({ ...a, [q.slot]: e.target.value }))}
+                  style={{ width: "100%" }}
+                  placeholder="Optional — leave blank to omit"
+                />
+              </div>
+            ))}
+            <div className={row}>
+              <button className={btn()} onClick={() => submitAnswers(false)} disabled={updBusy}>
+                Continue to confirm
+              </button>
+              <button className={btn({ variant: "ghost" })} onClick={() => submitAnswers(true)} disabled={updBusy}>
+                Skip missing
+              </button>
+              <button className={btn({ variant: "ghost" })} onClick={resetUpdate} disabled={updBusy}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {updStatus === "confirm" && (
+          <div style={{ marginTop: 12 }}>
+            <div className={kv} style={{ marginBottom: 8 }}>Return 2 — Facts I will polish into ME (nothing else)</div>
+            {editingFacts ? (
+              <textarea
+                rows={6}
+                value={factsEdit}
+                onChange={(e) => setFactsEdit(e.target.value)}
+                style={{ width: "100%", fontFamily: "ui-monospace, monospace", fontSize: 12.5 }}
+              />
+            ) : (
+              <ul style={{ margin: "0 0 8px", paddingLeft: 18, fontSize: 13.5 }}>
+                {updFacts.map((f) => (
+                  <li key={f}>{f}</li>
+                ))}
+                {updWarnings.map((w) => (
+                  <li key={w} className="text-amber">{w}</li>
+                ))}
+              </ul>
+            )}
+            <p className={textMeta}>I will not invent tools, metrics, employers, or outcomes.</p>
+            <div className={row} style={{ marginTop: 8 }}>
+              <button className={btn()} onClick={confirmPolish} disabled={updBusy}>
+                {updBusy ? "Polishing…" : "Yes — polish only these facts"}
+              </button>
+              <button
+                className={btn({ variant: "ghost" })}
+                onClick={() => {
+                  if (!editingFacts) {
+                    setFactsEdit(updFacts.join("\n"));
+                    setEditingFacts(true);
+                  } else {
+                    setUpdFacts(factsEdit.split("\n").map((s) => s.trim()).filter(Boolean));
+                    setEditingFacts(false);
+                  }
+                }}
+                disabled={updBusy}
+              >
+                {editingFacts ? "Done editing" : "Edit facts"}
+              </button>
+              <button className={btn({ variant: "ghost" })} onClick={resetUpdate} disabled={updBusy}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {updStatus === "draft" && (
+          <div style={{ marginTop: 12 }}>
+            <div className={kv} style={{ marginBottom: 6 }}>Draft preview</div>
+            {updSummary && <p className={textMeta}>{updSummary}</p>}
+            <textarea
+              rows={14}
+              value={updDraft}
+              readOnly
+              style={{ width: "100%", fontFamily: "ui-monospace, monospace", fontSize: 12.5, lineHeight: 1.45 }}
+            />
+            <div className={row} style={{ marginTop: 8 }}>
+              <button className={btn()} onClick={acceptDraft} disabled={updBusy}>
+                Accept → publish
+              </button>
+              <button className={btn({ variant: "danger" })} onClick={rejectDraft} disabled={updBusy}>
+                Reject
+              </button>
+              <button
+                className={btn({ variant: "ghost" })}
+                onClick={() => loadPdfPreview(contentSha || undefined)}
+                disabled={updBusy || pdfBusy}
+              >
+                Preview PDF in box
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {signal?.identity && (
@@ -257,6 +762,7 @@ export default function Profile() {
                 <strong>{signal.identity.user_id}</strong> @{" "}
                 <strong>{signal.identity.company_id}</strong> · source{" "}
                 {signal.resume?.source || "—"}
+                {contentSha ? ` · sha ${contentSha}` : ""}
               </div>
             </div>
             <button className={btn({ variant: "ghost", size: "sm" })} onClick={refreshSignal} disabled={signalBusy}>
@@ -377,6 +883,24 @@ export default function Profile() {
           !extractData?.summary && <div className={empty} style={{ padding: 16 }}>No legacy extract yet.</div>
         )}
       </div>
+
+      <ConfirmBox
+        open={!!pending && !!confirmCopy}
+        title={confirmCopy?.title || ""}
+        body={confirmCopy?.body}
+        confirmLabel={confirmCopy?.confirmLabel}
+        danger={!!confirmCopy?.danger}
+        busy={busy || ranking}
+        onConfirm={() => void applyPending()}
+        onCancel={() => setPending(null)}
+      />
+
+      <RerankDialog
+        open={rerankOpen}
+        onClose={() => setRerankOpen(false)}
+        onConfirm={(body) => void runRerank(body)}
+        running={ranking}
+      />
     </div>
   );
 }

@@ -29,8 +29,10 @@ the human-readable why.
 
 | Method + path | Client | Notes |
 |---------------|--------|-------|
-| `GET /api/matches` | `MatchesApi.list` (axios) | Topics payload + `llm_reason` per row when present. |
-| `POST /api/matches/scan` | `MatchesApi.scan` | Re-rank. Progress via `GET /api/matches/scan/status`. |
+| `GET /api/matches` | `MatchesApi.list` (axios) | Topics payload. Default `llm_model=average` (mean score across cached LLMs). Pass a model id for one cache. Includes `available_models`. |
+| `POST /api/matches/scan` | `MatchesApi.scan` | Re-rank. Optional Master `llm_model`. `reuse_cache` (default true) returns existing Topics rows when pack+model fingerprint matches. Progress via `scan/status`. |
+| `GET /api/matches/scan/cache` | `MatchesApi.scanCache` | `{ hit, scanned_at, llm_model, match_count }` for the dialog before confirming. |
+| `GET /api/matches/rerank/options` | `MatchesApi.rerankOptions` | Sources + Master model allow-list (`can_select_model`). |
 | `POST /api/matches/{id}/reason` | `MatchesApi.reason` | JSON `{ topic_id, llm_reason }`. `?force=true` rewrites. |
 
 There is **no** streaming `/why` path. Do not add a raw `fetch` to invent one —
@@ -55,6 +57,20 @@ use `MatchesApi.reason` through `frontend/src/api/client.ts`.
 - **Fresh pull** is in the AppHeader (`POST /api/catalog/refresh?skip_existing=true`).
 - Click a ranked card (or **Why this matched**) to open `WhyMatched`.
 - Breakdown / scatter / deep-score top 5 run off the cached ranking (collapsible overview).
+
+## Master model picker (Re-rank)
+
+Masters (`can_select_rerank_model` from policy / rerank options) see an LLM picker in
+`RerankDialog`. Choosing **Gemma 4 31B** (`google.gemma-4-31b`) routes through Bedrock
+Mantle; gpt-oss / Qwen / Nova use Converse. The pick is sent as `ScanBody.llm_model` and
+scoped for that scan only (context override — does not rewrite `.env`).
+
+Each scan stores a **fingerprint** (mode + employee + company blend + ME sha + company
+sha + LLM id) on `MatchScan`. Match rows (`opportunity_match.llm_model`) are kept
+**per LLM** — ranking with Gemma does not wipe a prior Qwen cache. Re-opening the dialog
+with the same pack and model shows **Load cached results**; **Re-rank fresh** sets
+`reuse_cache: false`. Force LLM re-extract also bypasses the cache.
+`GET /api/matches?llm_model=` loads that model’s Topics table.
 
 ## Council vs ranker
 

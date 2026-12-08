@@ -310,11 +310,11 @@ def is_admin(ident: Optional["Identity"]) -> bool:
     """Curators of the GLOBAL artifact store. In dev (auth disabled) with no
     explicit allow-list, everyone is an admin; otherwise the user_id must be in
     SCOUT_ADMINS."""
+    if ident and ("super_admin" in {r.lower() for r in ident.roles}):
+        return True
     admins = settings.scout_admin_list
     if not admins:
         return settings.auth_disabled
-    if ident and ("super_admin" in {r.lower() for r in ident.roles}):
-        return True
     return bool(ident and ident.user_id in admins)
 
 

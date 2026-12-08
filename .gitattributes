@@ -1,0 +1,33 @@
+# Normalize line endings: store LF in the repo, check out native per OS.
+* text=auto
+
+# Scripts that must stay LF even on Windows checkouts.
+*.sh    text eol=lf
+
+# Explicit text types (diff + normalize).
+*.py    text
+*.ts    text
+*.tsx   text
+*.js    text
+*.jsx   text
+*.json  text
+*.md    text
+*.css   text
+*.html  text
+*.yml   text
+*.yaml  text
+*.svg   text
+*.dot   text
+
+# Binary assets — never diff or convert.
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.pdf   binary
+*.woff  binary
+*.woff2 binary
+*.ttf   binary
+*.eot   binary
+*.zip   binary

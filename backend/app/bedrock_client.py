@@ -17,6 +17,11 @@ _client = None
 
 
 def model_id() -> str:
+    from .llm_override import get_override_model
+
+    override = get_override_model()
+    if override:
+        return override
     return settings.bedrock_model_id
 
 
@@ -27,6 +32,82 @@ def _runtime():
 
         _client = boto3.client("bedrock-runtime", region_name=settings.resolved_aws_region)
     return _client
+
+
+def _mantle_chat_completions(messages: list[dict], *, temperature: float, json_mode: bool, mid: str) -> str:
+    """Gemma 4 (+ other Mantle-only ids) via OpenAI-compatible chat completions + SigV4."""
+    import boto3
+    from botocore.auth import SigV4Auth
+    from botocore.awsrequest import AWSRequest
+
+    region = settings.resolved_aws_region
+    system, turns = to_converse(messages, json_mode=json_mode)
+    oai_msgs: list[dict] = []
+    if system:
+        oai_msgs.append({"role": "system", "content": "\n\n".join(b.get("text", "") for b in system)})
+    for turn in turns:
+        texts = [c.get("text", "") for c in (turn.get("content") or []) if isinstance(c, dict)]
+        oai_msgs.append({"role": turn["role"], "content": "\n".join(texts)})
+
+    payload: dict = {
+        "model": mid,
+        "temperature": float(temperature),
+        "max_tokens": _max_tokens_for(mid),
+        "messages": oai_msgs,
+    }
+    # Gemma often returns `{}` when response_format is forced; rely on the system
+    # JSON instruction from to_converse instead.
+    if json_mode and "gemma" not in mid.lower():
+        payload["response_format"] = {"type": "json_object"}
+
+    body = json.dumps(payload)
+    url = f"https://bedrock-mantle.{region}.api.aws/openai/v1/chat/completions"
+    session = boto3.Session()
+    creds = session.get_credentials()
+    if creds is None:
+        raise RuntimeError("No AWS credentials for Bedrock Mantle")
+    frozen = creds.get_frozen_credentials()
+    aws_req = AWSRequest(method="POST", url=url, data=body, headers={"Content-Type": "application/json"})
+    SigV4Auth(frozen, "bedrock", region).add_auth(aws_req)
+    prepared = aws_req.prepare()
+
+    import urllib.error
+    import urllib.request
+
+    req = urllib.request.Request(url, data=body.encode(), headers=dict(prepared.headers), method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=float(settings.ollama_timeout or 600)) as resp:
+            raw = json.loads(resp.read().decode())
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode(errors="ignore")[:800]
+        # Retry once without response_format if the model rejects it.
+        if json_mode and e.code in (400, 422) and "response_format" in detail.lower():
+            payload.pop("response_format", None)
+            body2 = json.dumps(payload)
+            aws_req2 = AWSRequest(method="POST", url=url, data=body2, headers={"Content-Type": "application/json"})
+            SigV4Auth(frozen, "bedrock", region).add_auth(aws_req2)
+            prepared2 = aws_req2.prepare()
+            req2 = urllib.request.Request(url, data=body2.encode(), headers=dict(prepared2.headers), method="POST")
+            with urllib.request.urlopen(req2, timeout=float(settings.ollama_timeout or 600)) as resp2:
+                raw = json.loads(resp2.read().decode())
+        else:
+            raise RuntimeError(f"Bedrock Mantle HTTP {e.code}: {detail}") from e
+
+    choice = (raw.get("choices") or [{}])[0]
+    text = ((choice.get("message") or {}).get("content")) or ""
+    return strip_json_fence(text) if json_mode else text
+
+
+def _max_tokens_for(mid: str) -> int:
+    configured = int(settings.ollama_num_predict or 2048)
+    low = (mid or "").lower()
+    if "gpt-oss" in low:
+        return max(configured, 8192)
+    if "claude" in low or "opus" in low:
+        return max(configured, 4096)
+    if "gemma" in low:
+        return max(configured, 4096)
+    return max(configured, 2048)
 
 
 def to_converse(messages: list[dict], *, json_mode: bool) -> tuple[list[dict], list[dict]]:
@@ -68,11 +149,7 @@ def strip_json_fence(text: str) -> str:
 
 def _max_tokens() -> int:
     """gpt-oss burns tokens on reasoning before answer text — keep headroom."""
-    configured = int(settings.ollama_num_predict or 2048)
-    mid = (model_id() or "").lower()
-    if "gpt-oss" in mid:
-        return max(configured, 8192)
-    return configured
+    return _max_tokens_for(model_id())
 
 
 def _content_text(parts: list) -> str:
@@ -116,6 +193,16 @@ def _converse_kwargs(messages: list[dict], *, temperature: float, json_mode: boo
 
 
 def _complete_sync(messages: list[dict], *, temperature: float, json_mode: bool) -> str:
+    from .llm_override import is_mantle_model
+
+    mid = model_id()
+    if is_mantle_model(mid):
+        return _mantle_chat_completions(
+            messages,
+            temperature=temperature,
+            json_mode=json_mode,
+            mid=mid,
+        )
     resp = _runtime().converse(**_converse_kwargs(messages, temperature=temperature, json_mode=json_mode))
     parts = resp.get("output", {}).get("message", {}).get("content") or []
     text = _content_text(parts)

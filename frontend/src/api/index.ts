@@ -11,6 +11,7 @@ import type {
   Proposal,
   MatchInbox,
   ResumeInfo,
+  MeVersionMeta,
   SearchResponse,
   TeamResponse,
   Topic,
@@ -394,7 +395,84 @@ export const ProposalsApi = {
     api.delete<CostState>(`/proposals/${pid}/cost/chat`).then((r) => r.data),
   rollup: (pid: number) =>
     api.post<CostRollup>(`/proposals/${pid}/cost/rollup`).then((r) => r.data),
+  huddle: (body: HuddleRequest) =>
+    api.post<HuddleResult>("/proposals/huddle", body).then((r) => r.data),
+  coach: (body: CoachRequest) =>
+    api.post<CoachResult>("/proposals/coach", body).then((r) => r.data),
 };
+
+export interface CoachRequest {
+  need: string;
+  status: string; // meets | partial | gap
+  topic_id?: string;
+  evidence?: string;
+  matched_capability?: string;
+  vol2_section?: string;
+  user_answer?: string;
+}
+
+export interface CoachResult {
+  sufficient: boolean;
+  verdict: string;
+  missing: string[];
+  suggestion: string;
+  grounded: boolean;
+  is_true_gap: boolean;
+  confidence: number;
+}
+
+export type SolicitationType = "CSO" | "BAA";
+
+export interface HuddleRequest {
+  pitch: string;
+  topic_id?: string;
+  solicitation_type?: SolicitationType;
+  writer_reply?: string;
+  prior_ask?: string;
+}
+
+export interface HuddleChallenge {
+  current_choice?: string;
+  concern?: string;
+  suggested_alternative?: string;
+  why_stronger_for_sbir?: string;
+}
+
+export interface HuddleLeverage {
+  person?: string;
+  user_id?: string;
+  skills_evidence?: string;
+  suggested_role?: string;
+  ask_them_about?: string;
+  replaces_or_augments?: string;
+}
+
+export interface HuddleGap {
+  gap?: string;
+  why_still_open?: string;
+  fill_how_prompt?: string;
+  vol2_section?: string;
+  bid_risk?: string;
+  how_pitch_covers?: string;
+}
+
+export interface HuddleResult {
+  mirror: string;
+  challenges: HuddleChallenge[];
+  leverage: HuddleLeverage[];
+  unaddressed_gaps: HuddleGap[];
+  covered_gaps: HuddleGap[];
+  ask_writer: string[];
+  hard_warn: string;
+  meta?: {
+    solicitation_type?: string;
+    topic_id?: string | null;
+    flint_status?: string;
+    roster_count?: number;
+    me_chars?: number;
+    gap_inputs?: number;
+  };
+}
 
 // ---- Task-plan types ----
 export interface TaskPlanRequirement {
@@ -540,10 +618,83 @@ export const DebriefsApi = {
 };
 
 // ---- Resume ----
+export type MeUpdateStatus = "need_info" | "confirm" | "draft" | "accepted" | "rejected";
+
+export interface MeUpdateQuestion {
+  slot: string;
+  text: string;
+}
+
+export interface MeUpdateResponse {
+  thread_id: string;
+  status: MeUpdateStatus;
+  missing?: string[];
+  questions?: MeUpdateQuestion[];
+  facts?: string[];
+  warnings?: string[];
+  confirm_prompt?: string;
+  draft_me?: string;
+  change_summary?: string;
+  used_facts?: string[];
+  omitted_because_unverified?: string[];
+  sha?: string;
+  deduped?: boolean;
+  chars?: number;
+  text?: string;
+}
+
 export const ResumeApi = {
   list: () => api.get<ResumeInfo[]>("/resume").then((r) => r.data),
   active: () => api.get<ResumeInfo | null>("/resume/active").then((r) => r.data),
   me: () => api.get<ResumeInfo | null>("/resume/me").then((r) => r.data),
+  versions: () =>
+    api
+      .get<{ current: Record<string, unknown>; versions: MeVersionMeta[] }>("/resume/me/versions")
+      .then((r) => r.data),
+  restoreVersion: (sha: string) =>
+    api.post<{ sha: string; deduped: boolean }>(`/resume/me/versions/${encodeURIComponent(sha)}/restore`).then((r) => r.data),
+  pdfUrl: (sha?: string, inline = false) => {
+    const q = new URLSearchParams();
+    if (sha) q.set("sha", sha);
+    if (inline) q.set("inline", "1");
+    const qs = q.toString();
+    return `${API_BASE}/resume/me/pdf${qs ? `?${qs}` : ""}`;
+  },
+  downloadPdf: async (sha?: string) => {
+    const r = await api.get<Blob>("/resume/me/pdf", {
+      params: sha ? { sha } : undefined,
+      responseType: "blob",
+    });
+    const used = sha || "current";
+    const url = URL.createObjectURL(r.data);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `scout-me-${used}.pdf`;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+  /** Fetch PDF as blob URL for in-page / new-tab preview (sends auth). */
+  previewPdfBlobUrl: async (sha?: string) => {
+    const r = await api.get<Blob>("/resume/me/pdf", {
+      params: { ...(sha ? { sha } : {}), inline: 1 },
+      responseType: "blob",
+    });
+    return URL.createObjectURL(r.data);
+  },
+  updateStart: (note: string) =>
+    api.post<MeUpdateResponse>("/resume/me/update/start", { note }).then((r) => r.data),
+  updateAnswer: (thread_id: string, answers: Record<string, string>, skip_missing = false) =>
+    api
+      .post<MeUpdateResponse>("/resume/me/update/answer", { thread_id, answers, skip_missing })
+      .then((r) => r.data),
+  updateConfirm: (thread_id: string, affirmation: boolean, facts?: string[]) =>
+    api
+      .post<MeUpdateResponse>("/resume/me/update/confirm", { thread_id, affirmation, facts })
+      .then((r) => r.data),
+  updateAccept: (thread_id: string) =>
+    api.post<MeUpdateResponse>("/resume/me/update/accept", { thread_id }).then((r) => r.data),
+  updateReject: (thread_id: string) =>
+    api.post<MeUpdateResponse>("/resume/me/update/reject", { thread_id }).then((r) => r.data),
   extract: (resume_id?: number, force = true) =>
     api
       .post<ResumeInfo>("/resume/extract", null, { params: { resume_id, force } })
@@ -570,9 +721,27 @@ export type ScanMode = "me" | "employee" | "company";
 export interface ScanBody {
   resume_id?: number;
   force_extract?: boolean;
+  /** When true (default), reuse Topics cache if same pack+model fingerprint. */
+  reuse_cache?: boolean;
   mode?: ScanMode;
   employee_id?: string;
   include_company?: boolean;
+  /** Master override: Bedrock/Mantle model id for this re-rank. */
+  llm_model?: string;
+}
+
+export interface ScanCacheStatus {
+  hit: boolean;
+  fingerprint: string;
+  scanned_at?: string | null;
+  model?: string;
+  llm_model?: string;
+  match_count?: number;
+  row_count?: number;
+  latest_fingerprint?: string;
+  latest_scanned_at?: string | null;
+  latest_llm_model?: string;
+  latest_model?: string;
 }
 
 export interface RerankOption {
@@ -582,22 +751,47 @@ export interface RerankOption {
   has_resume: boolean;
 }
 
+export interface RerankLlmModel {
+  id: string;
+  label: string;
+  api: string;
+  blurb: string;
+  recommended?: boolean;
+}
+
 export interface RerankOptions {
   identity: { user_id: string; company_id: string } | null;
   company_id: string | null;
   you: RerankOption | null;
   coworkers: RerankOption[];
   company: { mission_chars: number; product_chars: number };
+  can_select_model?: boolean;
+  default_model?: string;
+  models?: RerankLlmModel[];
 }
 
 export const MatchesApi = {
-  list: (resume_id?: number) =>
-    api.get<MatchInbox>("/matches", { params: { resume_id } }).then((r) => r.data),
+  list: (resume_id?: number, llm_model: string = "average") =>
+    api
+      .get<MatchInbox>("/matches", {
+        params: {
+          resume_id,
+          llm_model,
+        },
+      })
+      .then((r) => r.data),
   scan: (body?: ScanBody) =>
     api.post<MatchInbox>("/matches/scan", body || {}).then((r) => r.data),
   // Server-side progress of the caller's in-flight scan (one at a time per user).
   scanStatus: () =>
     api.get<JobStatus>("/matches/scan/status").then((r) => r.data),
+  scanCache: (params: {
+    mode?: ScanMode;
+    employee_id?: string;
+    include_company?: boolean;
+    llm_model?: string;
+  }) =>
+    api.get<ScanCacheStatus>("/matches/scan/cache", { params }).then((r) => r.data),
   rerankOptions: () =>
     api.get<RerankOptions>("/matches/rerank/options").then((r) => r.data),
   /** Stored LLM why-sentence for a ranked card. Prefer this over any raw fetch. */
@@ -691,6 +885,7 @@ export const SystemApi = {
         council_daily_user_cap: number;
         council_daily_company_cap: number;
         can_master_override: boolean;
+        can_select_rerank_model?: boolean;
         roles: string[];
       }>("/system/policy")
       .then((r) => r.data),
@@ -920,6 +1115,130 @@ export const OrgApi = {
     topic_id: string,
     body: { theme?: string; bullets?: string[]; expected_sha?: string }
   ) => api.post(`/org/sbir/${topic_id}/collab/promote`, body).then((r) => r.data),
+};
+
+// ---- Admin: storage backup / sync -----------------------------------------
+export interface StorageTarget {
+  name: string;
+  kind: string;
+  location: string;
+  region?: string;
+  reachable: boolean;
+  primary?: boolean;
+}
+
+export interface SyncDiff {
+  source: string;
+  dest: string;
+  src_total: number;
+  dst_total: number;
+  to_copy: number;
+  in_sync: number;
+  only_on_dest: number;
+  bytes_to_copy: number;
+  sample: string[];
+}
+
+export interface SyncJob {
+  id: string;
+  source: string;
+  dest: string;
+  prefixes: string[];
+  dry_run: boolean;
+  actor: string;
+  status: string;
+  started_at: string;
+  finished_at?: string | null;
+  planned: number;
+  copied: number;
+  failed: number;
+  in_sync: number;
+  src_total: number;
+  dst_total: number;
+  bytes_to_copy: number;
+  errors: string[];
+  sample?: string[];
+  error?: string;
+}
+
+// ---- Admin: deployment metrics / KPIs -------------------------------------
+export interface AdminMetrics {
+  kpis: {
+    tracked: number;
+    submitted: number;
+    reviewed: number;
+    proposals: number;
+    proposals_reviewed: number;
+    council_runs: number;
+    awarded: number;
+    not_selected: number;
+    win_rate: number;
+    direct_to_phase2: number;
+    debriefs: number;
+  };
+  funnel: { stage: string; count: number }[];
+  outcomes: { awarded: number; not_selected: number; withdrawn: number; pending: number; decided: number; win_rate: number };
+  council: { runs: number; topics: number; go: number; lean: number; nogo: number; unknown: number; go_rate: number; avg_fit: number };
+  phases: { phase1: number; phase2: number; direct_to_phase2: number; total: number };
+  activity: {
+    users: { user_id: string; events: number; last_active: string | null; top_ops: { op: string; count: number }[] }[];
+    op_totals: { op: string; count: number }[];
+    by_day: { day: string; count: number }[];
+    recent: { at: string; user_id: string; op: string; model: string; topic_id: string; company_id: string }[];
+    total_events: number;
+  };
+}
+
+export interface DeploymentUser {
+  user_id: string;
+  display_name: string;
+  email?: string | null;
+  enabled: boolean;
+  groups: string[];
+  in_keycloak: boolean;
+  employed: boolean;
+  skills: string[];
+  sbirs: number;
+}
+
+export interface CreateUserBody {
+  username: string;
+  password: string;
+  email?: string;
+  first_name?: string;
+  last_name?: string;
+  group?: string;
+  temporary_password?: boolean;
+  hire?: boolean;
+}
+
+export const AdminApi = {
+  targets: () =>
+    api
+      .get<{ targets: StorageTarget[]; prefixes: string[] }>("/admin/storage/targets")
+      .then((r) => r.data),
+  diff: (source: string, dest: string, prefix = "") =>
+    api
+      .get<SyncDiff>("/admin/sync/diff", { params: { source, dest, prefix } })
+      .then((r) => r.data),
+  run: (body: { source: string; dest: string; prefixes?: string[]; dry_run: boolean }) =>
+    api.post<SyncJob>("/admin/sync/run", body).then((r) => r.data),
+  jobs: () => api.get<{ jobs: SyncJob[] }>("/admin/sync/jobs").then((r) => r.data.jobs),
+  job: (id: string) => api.get<SyncJob>(`/admin/sync/jobs/${encodeURIComponent(id)}`).then((r) => r.data),
+
+  metrics: () => api.get<AdminMetrics>("/admin/metrics").then((r) => r.data),
+  users: () =>
+    api
+      .get<{ company_id: string; keycloak_configured: boolean; keycloak_error: string | null; users: DeploymentUser[] }>(
+        "/admin/users",
+      )
+      .then((r) => r.data),
+  groups: () =>
+    api
+      .get<{ configured: boolean; groups: { id: string; name: string }[] }>("/admin/keycloak/groups")
+      .then((r) => r.data),
+  createUser: (body: CreateUserBody) =>
+    api.post<{ id: string; username: string; created: boolean; group?: string; hired_into?: string }>("/admin/users", body).then((r) => r.data),
 };
 
 // ---- Streaming helpers (token streams via client.streamPost) ----

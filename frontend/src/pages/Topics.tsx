@@ -82,6 +82,8 @@ export default function Topics() {
   const [councilThreshold, setCouncilThreshold] = useState(20);
   const [canMasterOverride, setCanMasterOverride] = useState(false);
   const [rerankOpen, setRerankOpen] = useState(false);
+  /** ``average`` (default) or a concrete cached LLM id. */
+  const [rankView, setRankView] = useState<string>("average");
   const [filters, setFilters] = useState<SbirFilter>(EMPTY_FILTER);
   const [sort, setSort] = useState<SortMode>("match");
   const [page, setPage] = useState(0);
@@ -123,11 +125,14 @@ export default function Topics() {
     setOpenId((id) => (id === topicId ? null : topicId));
   }
 
-  async function load(autoScan = false) {
+  async function load(autoScan = false, view = rankView) {
     setError("");
     try {
-      const data = await MatchesApi.list();
+      const data = await MatchesApi.list(undefined, view || "average");
       setInbox(data);
+      if (data.view === "average") setRankView("average");
+      else if (data.view === "default") setRankView("");
+      else if (data.view) setRankView(data.view);
       if (autoScan && data.resume && !data.scanned_at && !autoScanStarted.current) {
         autoScanStarted.current = true;
         await scan(false, false);
@@ -137,6 +142,13 @@ export default function Topics() {
     } finally {
       setLoading(false);
     }
+  }
+
+  async function selectRankView(view: string) {
+    setRankView(view);
+    setPage(0);
+    setLoading(true);
+    await load(false, view);
   }
 
   async function loadDsip(p = 0, f: SbirFilter = filters, s: SortMode = sort) {
@@ -230,8 +242,18 @@ export default function Topics() {
     setError("");
     try {
       const data = await MatchesApi.scan(body);
-      setInbox(data);
-      toast(`Ranked ${data.matches.length} open topic${data.matches.length === 1 ? "" : "s"}`);
+      toast(
+        data.cached
+          ? `Loaded cached ranking (${data.matches.length} topics)`
+          : `Ranked ${data.matches.length} open topic${data.matches.length === 1 ? "" : "s"}`
+      );
+      // Stay on average by default so new model folds into the blend; pin if user was on that model.
+      const nextView =
+        rankView === "average"
+          ? "average"
+          : body.llm_model || rankView || "average";
+      setRankView(nextView);
+      await load(false, nextView);
     } catch (e: any) {
       setError(e?.response?.data?.detail || e.message || "Scan failed");
     } finally {
@@ -502,10 +524,51 @@ export default function Topics() {
         </div>
       </div>
 
+      {/* Rank view: average (default) + each cached LLM */}
+      <div className={row} style={{ gap: 8, marginBottom: 10, flexWrap: "wrap", alignItems: "center" }}>
+        <span className={textMeta} style={{ marginRight: 4 }}>
+          Ranking
+        </span>
+        <button
+          type="button"
+          className={pill(rankView === "average" ? "vein" : "muted")}
+          onClick={() => void selectRankView("average")}
+          disabled={loading || scanning}
+          title="Mean score across every cached LLM re-rank"
+        >
+          Average
+          {inbox?.averaged_models?.length ? ` · ${inbox.averaged_models.length}` : ""}
+        </button>
+        {(inbox?.available_models || []).map((m) => {
+          const id = m.id || "default";
+          const active = rankView === id || (rankView === "default" && !m.id);
+          return (
+            <button
+              key={m.key || id}
+              type="button"
+              className={pill(active ? "green" : "muted")}
+              onClick={() => void selectRankView(id === "default" ? "" : id)}
+              disabled={loading || scanning}
+              title={
+                m.scanned_at
+                  ? `${m.label} · ${m.match_count} topics · ${new Date(m.scanned_at).toLocaleString()}`
+                  : m.label
+              }
+            >
+              {m.label}
+            </button>
+          );
+        })}
+        {!(inbox?.available_models || []).length && (
+          <span className={textMeta}>No model caches yet — Re-rank once.</span>
+        )}
+      </div>
+
       {/* Slim stats strip */}
       <div className={row} style={{ gap: 14, marginBottom: 12, flexWrap: "wrap" }}>
         <span className={textMeta}>
           <strong className="text-ink">{allMatches.length}</strong> ranked
+          {rankView === "average" ? " (avg)" : ""}
         </span>
         <span className={textMeta}>
           top <strong className="text-ink">{Math.round(topScore)}</strong>

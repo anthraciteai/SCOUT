@@ -23,7 +23,7 @@ All business routes are under `/api`. When `AUTH_DISABLED=false`, requests are B
 | `tracker` | `/api/tracker` | Pipeline stages + outcomes (the bid tracker). |
 | `proposals` | `/api/proposals` | Proposal drafts + persona reviews. |
 | `debriefs` | `/api/debriefs` | Debrief upload → OCR → lessons. |
-| `resume` | `/api/resume` | Resume upload/parse; mark **ME**. |
+| `resume` | `/api/resume` | Resume upload/parse; mark **ME**; content-addressed versions; Update-ME chat; PDF export. |
 
 > Note: `topics` and `topic_intel` share the `/api/topics` prefix. Because `topics` defines a
 > catch-all `GET /{topic_id}`, any new single-segment route on `topic_intel` must use a
@@ -77,6 +77,24 @@ always included for human curation. Admin = `SCOUT_ADMINS` (all users when `AUTH
 
 Use the axios `api` client from `frontend/src/api/client.ts`. Full behavior:
 [`matching.md`](matching.md).
+
+## ME resume versions + update (`resume.py`)
+
+Markdown `users/{uid}/me.md` remains source of truth. Writes go through `publish_me`
+(normalize → SHA-16 → `resume/v/{sha}/` + `current.json`). Matcher/Flint still read live `me.md`.
+
+| Method + path | Client | Notes |
+|---------------|--------|-------|
+| `GET /api/resume/me` | `ResumeApi.me` | Live ME + `content_sha` + recent versions. |
+| `GET /api/resume/me/versions` | `ResumeApi.versions` | Version list + current pointer. |
+| `POST /api/resume/me/versions/{sha}/restore` | `ResumeApi.restoreVersion` | Republish snapshot as current. |
+| `GET /api/resume/me/pdf?sha=` | `ResumeApi.downloadPdf` | Deterministic reportlab PDF (skills table). No LLM. |
+| `POST /api/resume/me/update/start` | `ResumeApi.updateStart` | `{note}` → `need_info` or `confirm`. No LLM. |
+| `POST /api/resume/me/update/answer` | `ResumeApi.updateAnswer` | Always → `confirm` (never more questions). |
+| `POST /api/resume/me/update/confirm` | `ResumeApi.updateConfirm` | Requires `affirmation: true`; **one** draft LLM call. |
+| `POST /api/resume/me/update/accept` | `ResumeApi.updateAccept` | `publish_me` + retag. |
+| `POST /api/resume/me/update/reject` | `ResumeApi.updateReject` | Discard draft. |
+| `POST /api/resume/text` / `upload` (kind=me) | `fromText` / `upload` | Via `publish_me`; response may include `deduped`. |
 
 ## System policy (`system.py`)
 

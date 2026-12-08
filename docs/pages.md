@@ -110,7 +110,16 @@ which seeded person you are. Shows a **CAGE verification** banner when
 ### Profile — `/profile` · `pages/Profile.tsx`
 Upload your resume and mark it **ME** (the tools *you* personally have used). Kept separate from
 the company pack — Flint only sparks ideas from ME.
-- Calls: `ResumeApi`, `OrgApi`.
+
+- **Checksum versions:** ME markdown is content-addressed (`sha` = first 16 hex of SHA-256 over
+  normalized UTF-8). Same text reuses a version (`deduped`); vault keeps
+  `users/{uid}/me.md` (live) plus `users/{uid}/resume/v/{sha}/`. Restore republishes a snapshot.
+- **Update ME:** hard-capped chat — note → optional slot fields (tools / outcome / why) →
+  confirm “polish only these facts” → **one** draft LLM call → Accept/Reject. Never fabricates
+  tools, metrics, or employers. Works offline (Ollama) or online (Bedrock) via `ollama_client`.
+- **PDF export:** deterministic reportlab resume (skills table from tags + ME). No LLM/network
+  required. `GET /api/resume/me/pdf?sha=`.
+- Calls: `ResumeApi` (incl. `me/update/*`, `me/versions`, `me/pdf`), `CatalogApi`, `MatchesApi`.
 
 ### Settings — `/settings` · `pages/Settings.tsx`
 Local model choice and the Council roster toggles.

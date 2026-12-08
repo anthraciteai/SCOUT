@@ -26,6 +26,16 @@ _JSON_REPAIR_USER = (
 
 
 def _use_bedrock() -> bool:
+    # Master re-rank model picker can force a Bedrock/Mantle id even when the
+    # env default provider is Ollama.
+    try:
+        from .llm_override import allowed_model_ids, get_override_model, is_mantle_model
+
+        mid = get_override_model()
+        if mid and (mid in allowed_model_ids() or is_mantle_model(mid)):
+            return True
+    except Exception:
+        pass
     return settings.llm_provider_name == "bedrock"
 
 
@@ -54,6 +64,14 @@ async def _list_models() -> list[str]:
 async def resolve_model() -> str:
     """Return a usable model name, pulling/falling back as needed."""
     global _resolved_model
+    try:
+        from .llm_override import get_override_model
+
+        override = get_override_model()
+        if override:
+            return override
+    except Exception:
+        pass
     if _use_bedrock():
         from . import bedrock_client
 
@@ -186,6 +204,7 @@ async def chat(
     format_json: bool = False,
     think: Optional[bool] = None,
     json_schema: Optional[dict] = None,
+    num_predict: Optional[int] = None,
 ) -> str:
     """Non-streaming chat completion. Returns the assistant text."""
     return await chat_messages(
@@ -198,6 +217,7 @@ async def chat(
         format_json=format_json,
         think=think,
         json_schema=json_schema,
+        num_predict=num_predict,
     )
 
 
@@ -208,6 +228,7 @@ async def chat_json(
     model: Optional[str] = None,
     temperature: float = 0.3,
     json_schema: Optional[dict] = None,
+    num_predict: Optional[int] = None,
 ) -> dict[str, Any]:
     """Structured completion → always a dict (model-independent).
 
@@ -221,6 +242,7 @@ async def chat_json(
         temperature=temperature,
         format_json=True,
         json_schema=json_schema,
+        num_predict=num_predict,
     )
     return extract_json_object(text)
 
@@ -233,6 +255,7 @@ async def chat_messages(
     format_json: bool = False,
     think: Optional[bool] = None,
     json_schema: Optional[dict] = None,
+    num_predict: Optional[int] = None,
 ) -> str:
     """Multi-turn chat. `messages` are Ollama {role, content} dicts."""
     mdl = None if _use_bedrock() else (model or await resolve_model())
@@ -248,6 +271,7 @@ async def chat_messages(
             format_json=format_json,
             think=think,
             json_schema=json_schema,
+            num_predict=num_predict,
         )
 
 
@@ -305,10 +329,15 @@ async def _chat_ollama(
     format_json: bool,
     think: Optional[bool] = None,
     json_schema: Optional[dict] = None,
+    num_predict: Optional[int] = None,
 ) -> str:
     if not format_json:
         return await _post_chat(
-            messages, model=model, temperature=temperature, think=think
+            messages,
+            model=model,
+            temperature=temperature,
+            think=think,
+            num_predict=num_predict,
         )
 
     # Structured path — same for every model: JSON format, no thinking budget.
@@ -320,6 +349,7 @@ async def _chat_ollama(
             temperature=temperature,
             format_field=format_field,
             think=False,
+            num_predict=num_predict,
         )
     except httpx.HTTPStatusError:
         # Older Ollama rejects a schema object — fall back to bare "json".
@@ -330,6 +360,7 @@ async def _chat_ollama(
                 temperature=temperature,
                 format_field="json",
                 think=False,
+                num_predict=num_predict,
             )
         else:
             raise

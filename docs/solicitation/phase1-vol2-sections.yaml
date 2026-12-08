@@ -1,0 +1,36 @@
+# DoW SBIR 2027 Phase I Technical Volume (Volume 2) — section order from §3.7
+# Shared by CSO and BAA prefaces. Component page limits are NOT fixed here.
+version: "2027"
+phase: I
+volume: 2
+sections:
+  - id: problem
+    title: Identification and Significance of the Problem or Opportunity
+  - id: objectives
+    title: Phase I Technical Objectives
+  - id: sow
+    title: Phase I Statement of Work
+  - id: related_work
+    title: Related Work
+  - id: future_rd
+    title: Relationship with Future Research or Research and Development
+  - id: commercialization
+    title: Commercialization Strategy
+  - id: key_personnel
+    title: Key Personnel
+  - id: foreign_citizens
+    title: Foreign Citizens
+  - id: facilities
+    title: Facilities/Equipment
+  - id: subcontractors
+    title: Subcontractors/Consultants
+  - id: similar_support
+    title: Prior, Current, or Pending Support of Similar Proposals or Awards
+  - id: data_rights
+    title: Identification and Assertion of Restrictions on the Government's Use, Release, or Disclosure of Technical Data or Computer Software
+shared_constraints:
+  - One proposal per topic (effective Oct 1, 2026).
+  - Cover sheet abstract and benefits each ≤ 3000 characters; no proprietary content on cover.
+  - Classified proposals not accepted under DoW SBIR.
+  - Page limits, cost caps, and PoP are Component-specific — use [COMPONENT_TBD] if unknown.
+  - Never invent people, skills, clearances, or past performance.

@@ -4,6 +4,11 @@ server {
     root /usr/share/nginx/html;
     index index.html;
 
+    # Keep redirects relative so the published host port (e.g. :8080) is
+    # preserved. Otherwise nginx rebuilds Location with its internal :80 and
+    # "/" -> "http://localhost/Scout/" drops the port -> "can't connect".
+    absolute_redirect off;
+
     # Vite base is /Scout/ — nested routes must still get index.html.
     location = /Scout {
         return 301 /Scout/;

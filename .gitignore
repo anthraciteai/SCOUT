@@ -39,3 +39,10 @@ Thumbs.db
 # backend test fixtures
 backend/*_req.json
 backend/*_out.json
+
+# Temp / scratch (resumes, screenshots, eval workspace, build info)
+.tmp_*
+_shots/
+tmp/
+*.tsbuildinfo
+frontend/_walk_*.png

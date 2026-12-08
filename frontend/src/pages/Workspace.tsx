@@ -3,10 +3,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import {
   OrgApi,
+  ProposalsApi,
   TopicIntelApi,
   TopicsApi,
   streamProposalFeedback,
+  type CoachResult,
+  type FitRequirement,
+  type HuddleResult,
   type IntelCacheStatus,
+  type SolicitationType,
   type TopicFit,
   type TopicSummary,
   type TopicText,
@@ -70,6 +75,18 @@ export default function Workspace() {
   const [feedbackBusy, setFeedbackBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  // Talk-through huddle (challenge pitch → leverage roster → conditional gaps)
+  const [pitch, setPitch] = useState("");
+  const [solicitationType, setSolicitationType] = useState<SolicitationType>("CSO");
+  const [huddle, setHuddle] = useState<HuddleResult | null>(null);
+  const [huddleBusy, setHuddleBusy] = useState(false);
+  const [writerReply, setWriterReply] = useState("");
+  const [huddleErr, setHuddleErr] = useState("");
+  // Guided deficiency workbench (advisory coach, experience-grounded).
+  const [answers, setAnswers] = useState<Record<number, string>>({});
+  const [coach, setCoach] = useState<Record<number, CoachResult>>({});
+  const [coachBusy, setCoachBusy] = useState<Record<number, boolean>>({});
+  const [addedReqs, setAddedReqs] = useState<Record<number, boolean>>({});
 
   const meta = useMemo(() => (topic ? topicMeta(topic) : null), [topic]);
 
@@ -133,17 +150,168 @@ export default function Workspace() {
   }
 
   function seedDraft() {
-    if (!summary) return;
+    const code = meta?.topic_code || id;
     const lines: string[] = [];
-    lines.push(`# Proposal — ${meta?.topic_code || id}`);
-    lines.push(`\n## Problem\n${summary.problem || summary.objective}`);
-    lines.push(`\n## Our approach\n_Describe how our products/experience solve this._`);
-    lines.push("\n## How we meet each requirement");
-    for (const r of summary.requirements) {
-      lines.push(`\n### ${r.need}\n> ${r.evidence}\n\n_Our response: _`);
+    lines.push(`# Technical Volume (Volume 2) — ${code}`);
+    lines.push(`\n_Solicitation type: ${solicitationType}. Fill from your huddle notes — do not invent personnel._`);
+    if (summary?.problem || summary?.objective) {
+      lines.push(`\n## Identification and Significance of the Problem or Opportunity\n${summary.problem || summary.objective}`);
+    } else {
+      lines.push("\n## Identification and Significance of the Problem or Opportunity\n");
+    }
+    lines.push("\n## Phase I Technical Objectives\n");
+    lines.push("\n## Phase I Statement of Work\n");
+    lines.push("\n## Related Work\n");
+    lines.push("\n## Relationship with Future Research or Research and Development\n");
+    lines.push("\n## Commercialization Strategy\n");
+    lines.push("\n## Key Personnel\n_Only people you talked to / who are on the roster._\n");
+    lines.push("\n## Foreign Citizens\n");
+    lines.push("\n## Facilities/Equipment\n");
+    lines.push("\n## Subcontractors/Consultants\n");
+    lines.push("\n## Prior, Current, or Pending Support of Similar Proposals or Awards\n");
+    lines.push("\n## Identification and Assertion of Restrictions on Technical Data or Computer Software\n");
+    if (summary?.requirements?.length) {
+      lines.push("\n## Topic requirements checklist (working notes)");
+      for (const r of summary.requirements) {
+        lines.push(`\n### ${r.need}\n> ${r.evidence}\n\n_Our response: _`);
+      }
     }
     setDraft((prev) => (prev.trim() ? prev : lines.join("\n")));
     setTab("write");
+  }
+
+  // ---- Guided deficiency workbench -------------------------------------
+  // Deficiencies = every requirement the Fit scored below "meets", judged
+  // against the writer's own experience. These drive the per-card coach.
+  const deficiencies = useMemo<FitRequirement[]>(
+    () => (fit?.requirements || []).filter((r) => r.status !== "meets"),
+    [fit]
+  );
+  const addedCount = useMemo(
+    () => Object.values(addedReqs).filter(Boolean).length,
+    [addedReqs]
+  );
+
+  // Compose a readable first draft straight from the Fit: strengths are
+  // pre-filled from matched experience, each deficiency is marked [ADDRESS].
+  function makeInitialDraft() {
+    if (!fit) {
+      toast("Score the Fit first so I know the requirements", "error");
+      return;
+    }
+    if (draft.trim()) {
+      toast("Draft already has content — clear it first to regenerate", "info");
+      return;
+    }
+    const code = meta?.topic_code || id;
+    const reqs = fit.requirements || [];
+    const meets = reqs.filter((r) => r.status === "meets");
+    const defs = reqs.filter((r) => r.status !== "meets");
+    const lines: string[] = [];
+    lines.push(`# Technical Volume (Volume 2) — ${code}`);
+    lines.push(
+      `\n_Initial draft assembled from your Fit. Strengths are pre-filled from your experience; each requirement below marked \u2192 [ADDRESS] is worked in the cards above, then “Add to draft”. Do not invent personnel._`
+    );
+    if (summary?.problem || summary?.objective) {
+      lines.push(
+        `\n## Identification and Significance of the Problem or Opportunity\n${summary.problem || summary.objective}`
+      );
+    }
+    if (meets.length) {
+      lines.push("\n## Strengths — requirements you already meet");
+      for (const r of meets) {
+        lines.push(`\n**${r.need}** — ${r.matched_capability || r.evidence || "covered by your experience."}`);
+      }
+    }
+    if (defs.length) {
+      lines.push("\n## Requirements to address");
+      for (const r of defs) {
+        lines.push(
+          `\n### ${r.need}  _(${r.status})_\n> \u2192 [ADDRESS] ${
+            r.evidence ? "Partial today: " + r.evidence : "No supporting experience found yet."
+          }`
+        );
+      }
+    }
+    setDraft(lines.join("\n"));
+    toast("Initial draft created");
+  }
+
+  async function runCoach(idx: number, req: FitRequirement, withAnswer: boolean) {
+    setCoachBusy((m) => ({ ...m, [idx]: true }));
+    try {
+      const res = await ProposalsApi.coach({
+        need: req.need,
+        status: req.status,
+        topic_id: id,
+        evidence: req.evidence,
+        matched_capability: req.matched_capability,
+        user_answer: withAnswer ? answers[idx] || "" : "",
+      });
+      setCoach((m) => ({ ...m, [idx]: res }));
+      if (!withAnswer && res.suggestion && !(answers[idx] || "").trim()) {
+        setAnswers((m) => ({ ...m, [idx]: res.suggestion }));
+      }
+    } catch (e: any) {
+      toast(e?.response?.data?.detail || e.message || "Coach failed", "error");
+    } finally {
+      setCoachBusy((m) => ({ ...m, [idx]: false }));
+    }
+  }
+
+  // Fold an addressed requirement into the draft: replace its [ADDRESS]
+  // placeholder in place if present, else append a clean section.
+  function addToDraft(idx: number, req: FitRequirement) {
+    const text = (answers[idx] || "").trim();
+    if (!text) {
+      toast("Write or accept an answer first", "error");
+      return;
+    }
+    setDraft((prev) => {
+      const body = prev || "";
+      const escaped = req.need.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const placeholder = new RegExp(
+        `### ${escaped}[^\\n]*\\n> \\u2192 \\[ADDRESS\\][^\\n]*`,
+        "m"
+      );
+      const section = `### ${req.need}\n${text}`;
+      if (placeholder.test(body)) return body.replace(placeholder, section);
+      return (body.trimEnd() + `\n\n${section}`).trim();
+    });
+    setAddedReqs((m) => ({ ...m, [idx]: true }));
+    toast("Added to draft");
+  }
+
+  async function runHuddle(followUp = false) {
+    const text = pitch.trim();
+    if (!text) {
+      toast("Talk through your plan first", "error");
+      return;
+    }
+    if (followUp && !writerReply.trim()) {
+      toast("Type your reply to the coach's questions", "error");
+      return;
+    }
+    setHuddleBusy(true);
+    setHuddleErr("");
+    try {
+      const priorAsk = huddle?.ask_writer?.join("\n") || undefined;
+      const result = await ProposalsApi.huddle({
+        pitch: text,
+        topic_id: id,
+        solicitation_type: solicitationType,
+        writer_reply: followUp ? writerReply.trim() : undefined,
+        prior_ask: followUp ? priorAsk : undefined,
+      });
+      setHuddle(result);
+      if (followUp) setWriterReply("");
+    } catch (e: any) {
+      const msg = e?.response?.data?.detail || e.message || "Huddle failed";
+      setHuddleErr(typeof msg === "string" ? msg : JSON.stringify(msg));
+      toast("Huddle failed", "error");
+    } finally {
+      setHuddleBusy(false);
+    }
   }
 
   async function runFeedback() {
@@ -202,10 +370,10 @@ export default function Workspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, summary, raw, rawBusy]);
 
-  // Opening the fit tab: show *your* already-scored fit instantly (no model
-  // call / no tokens). Scoring only runs when you click the button.
+  // Opening the fit OR write tab: show *your* already-scored fit instantly (no
+  // model call / no tokens). The write tab needs it for the deficiency cards.
   useEffect(() => {
-    if (tab === "fit" && !fit && !fitBusy) {
+    if ((tab === "fit" || tab === "write") && !fit && !fitBusy) {
       TopicIntelApi.fitCached(id)
         .then((f) => {
           if (f) setFit(f);
@@ -631,41 +799,387 @@ export default function Workspace() {
 
       {/* ---- WRITE ---- */}
       {tab === "write" && (
-        <div className={agentGrid}>
+        <div style={{ display: "grid", gap: 16 }}>
           <div className={card}>
-            <div className={cx(row, spread)}>
-              <h3 style={{ margin: 0 }}>Draft</h3>
+            <div className={cx(row, spread)} style={{ marginBottom: 10 }}>
+              <div>
+                <h3 style={{ margin: 0 }}>Talk through your plan</h3>
+                <p className={textMeta} style={{ margin: "6px 0 0" }}>
+                  Say how you would bid this (stack, approach, who you need). The coach will push
+                  back, point at roster people, and only nag Flint/fit gaps your pitch left open.
+                </p>
+              </div>
               <div className={row}>
-                <button className={btn({ variant: 'ghost', size: 'sm' })} onClick={seedDraft} disabled={!summary}>
-                  Seed from summary
-                </button>
-                <button className={btn({ variant: 'ghost', size: 'sm' })} onClick={saveToDesk} disabled={saving}>
-                  {saving ? "Saving…" : "Save to Group desk"}
+                <label className={textMeta} style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  Solicitation
+                  <select
+                    value={solicitationType}
+                    onChange={(e) => setSolicitationType(e.target.value as SolicitationType)}
+                    style={{ minWidth: 88 }}
+                  >
+                    <option value="CSO">CSO</option>
+                    <option value="BAA">BAA</option>
+                  </select>
+                </label>
+                <button
+                  className={btn({ variant: "primary", size: "sm" })}
+                  onClick={() => runHuddle(false)}
+                  disabled={huddleBusy || !pitch.trim()}
+                >
+                  {huddleBusy ? "Thinking…" : "Run huddle"}
                 </button>
               </div>
             </div>
             <textarea
-              rows={26}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              placeholder="Write your proposal here. Use 'Seed from summary' to start from the extracted requirements."
+              rows={7}
+              value={pitch}
+              onChange={(e) => setPitch(e.target.value)}
+              placeholder={
+                'Example: "I\'m looking to draft this. Using NiFi flows for ETL we can display the information on an Esri backbone."'
+              }
             />
-          </div>
-          <div className={card}>
-            <div className={cx(row, spread)}>
-              <h3 style={{ margin: 0 }}>Live feedback</h3>
-              <button className={btn({ variant: 'ghost', size: 'sm' })} onClick={runFeedback} disabled={feedbackBusy}>
-                {feedbackBusy ? "Reviewing…" : "Get feedback"}
-              </button>
-            </div>
-            {feedback ? (
-              <pre className={stream}>{feedback}</pre>
-            ) : (
-              <p className={textMeta}>
-                Feedback checks your draft against this topic's requirements. Write something,
-                then hit <em>Get feedback</em>.
+            {huddleErr && (
+              <p style={{ color: "var(--red)", marginBottom: 0 }}>{huddleErr}</p>
+            )}
+            {huddle?.meta && (
+              <p className={textMeta} style={{ marginBottom: 0 }}>
+                Gaps source: <strong>{huddle.meta.flint_status}</strong>
+                {" · "}
+                roster {huddle.meta.roster_count ?? 0}
+                {" · "}
+                ME {huddle.meta.me_chars ?? 0} chars
+                {" · "}
+                {huddle.meta.solicitation_type}
               </p>
             )}
+          </div>
+
+          {huddle && (
+            <div className={agentGrid}>
+              <div className={card}>
+                <h3 style={{ marginTop: 0 }}>Mirror</h3>
+                <p style={{ marginBottom: 0 }}>{huddle.mirror || "—"}</p>
+                {huddle.hard_warn ? (
+                  <p style={{ color: "var(--orange, #c47a00)", marginBottom: 0 }}>
+                    <strong>Hard warn:</strong> {huddle.hard_warn}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className={card}>
+                <h3 style={{ marginTop: 0 }}>Challenges to your stack</h3>
+                {huddle.challenges.length === 0 ? (
+                  <p className={textMeta}>No stack challenges this turn.</p>
+                ) : (
+                  <ul className="tight">
+                    {huddle.challenges.map((c, i) => (
+                      <li key={i}>
+                        <strong>{c.current_choice || "Choice"}</strong>
+                        {c.concern ? ` — ${c.concern}` : ""}
+                        {c.suggested_alternative ? (
+                          <>
+                            <br />
+                            <span className={textMeta}>
+                              Try instead: {c.suggested_alternative}
+                              {c.why_stronger_for_sbir ? ` (${c.why_stronger_for_sbir})` : ""}
+                            </span>
+                          </>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div className={card}>
+                <h3 style={{ marginTop: 0 }}>Go talk to / leverage</h3>
+                {huddle.leverage.length === 0 ? (
+                  <p className={textMeta}>
+                    No roster match called out. Add skills on Team / Profile if someone should appear
+                    here.
+                  </p>
+                ) : (
+                  <ul className="tight">
+                    {huddle.leverage.map((L, i) => (
+                      <li key={i}>
+                        <strong>{L.person || L.user_id}</strong>
+                        {L.suggested_role ? ` · ${L.suggested_role}` : ""}
+                        <br />
+                        <span className={textMeta}>
+                          {L.skills_evidence}
+                          {L.ask_them_about ? ` · Ask about: ${L.ask_them_about}` : ""}
+                          {L.replaces_or_augments ? ` · ${L.replaces_or_augments}` : ""}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div className={card}>
+                <h3 style={{ marginTop: 0, color: "var(--red)" }}>Gaps still open</h3>
+                {huddle.unaddressed_gaps.length === 0 ? (
+                  <p className={textMeta}>Pitch covered the known Flint/fit gaps (or none were loaded).</p>
+                ) : (
+                  <ul className="tight">
+                    {huddle.unaddressed_gaps.map((g, i) => (
+                      <li key={i}>
+                        <strong>{g.gap}</strong>
+                        {g.why_still_open ? ` — ${g.why_still_open}` : ""}
+                        <br />
+                        <span className={textMeta}>
+                          {g.fill_how_prompt || "What's your plan to fill this?"}
+                          {g.vol2_section ? ` · Vol2: ${g.vol2_section}` : ""}
+                          {g.bid_risk ? ` · Risk: ${g.bid_risk}` : ""}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {huddle.covered_gaps.length > 0 && (
+                  <>
+                    <h3>Already covered by your pitch</h3>
+                    <ul className="tight">
+                      {huddle.covered_gaps.map((g, i) => (
+                        <li key={i}>
+                          {g.gap}
+                          {g.how_pitch_covers ? (
+                            <span className={textMeta}> — {g.how_pitch_covers}</span>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </div>
+
+              <div className={card} style={{ gridColumn: "1 / -1" }}>
+                <h3 style={{ marginTop: 0 }}>What&apos;s your plan?</h3>
+                {huddle.ask_writer.length > 0 && (
+                  <ul className="tight">
+                    {huddle.ask_writer.map((q, i) => (
+                      <li key={i}>{q}</li>
+                    ))}
+                  </ul>
+                )}
+                <textarea
+                  rows={4}
+                  value={writerReply}
+                  onChange={(e) => setWriterReply(e.target.value)}
+                  placeholder="Reply: who you'll talk to, stack you'll take, how you'll fill each open gap…"
+                />
+                <div className={row} style={{ marginTop: 8 }}>
+                  <button
+                    className={btn({ variant: "primary", size: "sm" })}
+                    onClick={() => runHuddle(true)}
+                    disabled={huddleBusy || !writerReply.trim()}
+                  >
+                    {huddleBusy ? "Updating…" : "Send reply"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ---- Guided deficiency workbench (advisory, experience-grounded) ---- */}
+          <div className={card}>
+            <div className={cx(row, spread)}>
+              <div>
+                <h3 style={{ margin: 0 }}>Address each requirement</h3>
+                <p className={textMeta} style={{ margin: "6px 0 0", maxWidth: 640 }}>
+                  Scored against your experience. Answer each deficiency, get an advisory read, and
+                  add it to the draft. Nothing is blocked — you can always use your own words.
+                </p>
+              </div>
+              <button className={btn({ variant: "primary", size: "sm" })} onClick={makeInitialDraft}>
+                Make initial draft
+              </button>
+            </div>
+
+            {!fit && !fitBusy && (
+              <p className={textMeta} style={{ marginBottom: 0 }}>
+                No Fit scored yet —{" "}
+                <button className={btn({ variant: "ghost", size: "sm" })} onClick={() => doFit(false)}>
+                  score fit
+                </button>{" "}
+                to see requirement-by-requirement deficiencies.
+              </p>
+            )}
+            {fitBusy && <p className={spinner} style={{ marginBottom: 0 }}>Scoring fit…</p>}
+            {fit && deficiencies.length === 0 && (
+              <p className={textMeta} style={{ marginBottom: 0 }}>
+                No partial or gap requirements — your experience already covers this topic.
+              </p>
+            )}
+
+            {fit && deficiencies.length > 0 && (
+              <>
+                <p className={textMeta} style={{ margin: "10px 0" }}>
+                  <strong>{addedCount}</strong> of {deficiencies.length} added to draft
+                </p>
+                <div style={{ display: "grid", gap: 12 }}>
+                  {deficiencies.map((req, idx) => {
+                    const c = coach[idx];
+                    const tone =
+                      req.status === "gap" ? "var(--red)" : "var(--orange, #c47a00)";
+                    const verdictColor = c
+                      ? c.sufficient
+                        ? "var(--green, #3fb950)"
+                        : c.is_true_gap
+                        ? "var(--red)"
+                        : "var(--orange, #c47a00)"
+                      : "var(--muted)";
+                    return (
+                      <div
+                        key={req.need + idx}
+                        className={card}
+                        style={{ borderLeft: `3px solid ${tone}` }}
+                      >
+                        <div className={cx(row, spread)}>
+                          <strong>{req.need}</strong>
+                          <span className={textMeta} style={{ textTransform: "uppercase" }}>
+                            {req.status}
+                            {addedReqs[idx] ? " · added" : ""}
+                          </span>
+                        </div>
+                        <p className={textMeta} style={{ margin: "6px 0 0" }}>
+                          {req.matched_capability || req.evidence
+                            ? `What you have: ${req.matched_capability || req.evidence}`
+                            : "No matching experience found yet."}
+                        </p>
+                        <textarea
+                          rows={3}
+                          style={{ marginTop: 8 }}
+                          value={answers[idx] || ""}
+                          onChange={(e) =>
+                            setAnswers((m) => ({ ...m, [idx]: e.target.value }))
+                          }
+                          placeholder='How do you address this? (or click "Suggest from my experience")'
+                        />
+                        <div className={row} style={{ marginTop: 6, flexWrap: "wrap", gap: 6 }}>
+                          <button
+                            className={btn({ variant: "ghost", size: "sm" })}
+                            onClick={() => runCoach(idx, req, false)}
+                            disabled={coachBusy[idx]}
+                          >
+                            {coachBusy[idx] ? "Thinking…" : "Suggest from my experience"}
+                          </button>
+                          <button
+                            className={btn({ variant: "primary", size: "sm" })}
+                            onClick={() => runCoach(idx, req, true)}
+                            disabled={coachBusy[idx] || !(answers[idx] || "").trim()}
+                          >
+                            Check — is this enough?
+                          </button>
+                          <button
+                            className={btn({ variant: "ghost", size: "sm" })}
+                            onClick={() => addToDraft(idx, req)}
+                            disabled={!(answers[idx] || "").trim()}
+                          >
+                            Add to draft
+                          </button>
+                        </div>
+                        {c && (
+                          <div
+                            style={{
+                              marginTop: 10,
+                              borderTop: "1px solid var(--border, #2a2a2a)",
+                              paddingTop: 8,
+                            }}
+                          >
+                            <p style={{ margin: 0 }}>
+                              <strong style={{ color: verdictColor }}>
+                                {c.sufficient
+                                  ? "Looks sufficient"
+                                  : c.is_true_gap
+                                  ? "Real gap — not in your experience"
+                                  : "Needs more"}
+                              </strong>
+                              {typeof c.confidence === "number" && c.confidence > 0 ? (
+                                <span className={textMeta}>
+                                  {" "}
+                                  · confidence {Math.round(c.confidence * 100)}%
+                                </span>
+                              ) : null}
+                            </p>
+                            {c.verdict && <p style={{ margin: "6px 0 0" }}>{c.verdict}</p>}
+                            {c.missing.length > 0 && (
+                              <ul className="tight" style={{ marginTop: 6 }}>
+                                {c.missing.map((m, i) => (
+                                  <li key={i}>{m}</li>
+                                ))}
+                              </ul>
+                            )}
+                            {c.suggestion && (
+                              <div style={{ marginTop: 6 }}>
+                                <p className={textMeta} style={{ margin: 0 }}>
+                                  Suggestion{" "}
+                                  {c.grounded
+                                    ? "(grounded in your experience)"
+                                    : "(not fully substantiated — review before using)"}
+                                  :
+                                </p>
+                                <p style={{ margin: "4px 0 0", whiteSpace: "pre-wrap" }}>
+                                  {c.suggestion}
+                                </p>
+                                <div className={row} style={{ marginTop: 6, gap: 6 }}>
+                                  <button
+                                    className={btn({ variant: "ghost", size: "sm" })}
+                                    onClick={() =>
+                                      setAnswers((m) => ({ ...m, [idx]: c.suggestion }))
+                                    }
+                                  >
+                                    Use this
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className={agentGrid}>
+            <div className={card}>
+              <div className={cx(row, spread)}>
+                <h3 style={{ margin: 0 }}>Volume 2 draft</h3>
+                <div className={row}>
+                  <button className={btn({ variant: "ghost", size: "sm" })} onClick={seedDraft}>
+                    Seed Vol 2 headings
+                  </button>
+                  <button className={btn({ variant: "ghost", size: "sm" })} onClick={saveToDesk} disabled={saving}>
+                    {saving ? "Saving…" : "Save to Group desk"}
+                  </button>
+                </div>
+              </div>
+              <textarea
+                rows={18}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                placeholder="After the huddle, seed official Vol 2 headings and write from your notes — not from invented personnel."
+              />
+            </div>
+            <div className={card}>
+              <div className={cx(row, spread)}>
+                <h3 style={{ margin: 0 }}>Live feedback</h3>
+                <button className={btn({ variant: "ghost", size: "sm" })} onClick={runFeedback} disabled={feedbackBusy}>
+                  {feedbackBusy ? "Reviewing…" : "Get feedback"}
+                </button>
+              </div>
+              {feedback ? (
+                <pre className={stream}>{feedback}</pre>
+              ) : (
+                <p className={textMeta}>
+                  Optional: check a draft against this topic after you have real fill plans for open
+                  gaps.
+                </p>
+              )}
+            </div>
           </div>
         </div>
       )}

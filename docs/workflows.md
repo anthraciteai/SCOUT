@@ -25,6 +25,11 @@ one — the overview here, then a zoom-in for sources (§3) and the topic worksp
 ## 2. Set up your profile
 
 - **Profile** → upload your resume, marked **ME** (tools *you* have hands-on used).
+- ME writes go through **`publish_me`**: normalize → checksum → vault version folder → live
+  `me.md`. Duplicate content sets current without a new snapshot. Optional **Download PDF**
+  builds a printable skills-table resume from ME + tags (no LLM).
+- **Update ME** on Profile: paste a project note → fill missing slots if asked → confirm
+  polish-only → one draft → Accept publishes a new version and refreshes tags.
 - **Company** → mission + products (shared by the whole org; per-product build-prompts tune
   matching).
 - Together these form the **capability text** used to score fit and run the Council. If no

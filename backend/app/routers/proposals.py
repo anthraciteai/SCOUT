@@ -7,13 +7,17 @@ from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
 from .. import dsip, ollama_client
 from ..agents import summarize_topic
 from ..db import engine, get_session
+from ..grounding import with_grounding
+from ..huddle import HUDDLE_SYSTEM, build_huddle_prompt, normalize_huddle_result
+from ..identity import Identity, get_identity
 from ..models import Debrief, Proposal, ProposalCost, ProposalReview, ProposalTaskPlan
+from ..vault import get_vault
 
 router = APIRouter(prefix="/api/proposals", tags=["proposals"])
 
@@ -27,6 +31,8 @@ REVIEWER_SYSTEM = (
     "weak win themes. Be concrete: quote the applicant's text and suggest concrete rewrites. "
     "Organize feedback under clear headings and end with a prioritized action list."
 )
+# Shared no-fabrication grounding (single source of truth in grounding.py).
+REVIEWER_SYSTEM = with_grounding(REVIEWER_SYSTEM)
 
 
 # --- Persona reviewers ---------------------------------------------------
@@ -52,7 +58,7 @@ PERSONAS: dict[str, dict[str, str]] = {
         ),
     },
     "military": {
-        "label": "Military / mission",
+        "label": "Program director (PM/TPOC)",
         "blurb": "Anthracite-style capture BD: sponsor mission fit, operator utility, transition path, competitor read.",
         "system": (
             "You are a retired O-5/O-6 turned government business developer reviewing a "
@@ -121,6 +127,33 @@ class LiveFeedbackRequest(BaseModel):
     content: str
     topic_id: Optional[str] = None
     focus: Optional[str] = None  # e.g. "technical approach", "commercialization"
+
+
+class HuddleRequest(BaseModel):
+    """Writer talk-through: pitch + optional follow-up after the coach asks."""
+
+    pitch: str = Field(..., min_length=1)
+    topic_id: Optional[str] = None
+    solicitation_type: str = "CSO"  # CSO | BAA
+    writer_reply: Optional[str] = None
+    prior_ask: Optional[str] = None
+
+
+class CoachRequest(BaseModel):
+    """Per-requirement coaching: advisory judge + experience-grounded suggestion.
+
+    Drives the guided drafting workbench — one solicitation requirement at a
+    time. If `user_answer` is empty the coach RECOMMENDS a starting point; if it
+    is present the coach JUDGES it (advisory) and returns an improved version.
+    """
+
+    need: str = Field(..., min_length=1)
+    status: str = "gap"  # meets | partial | gap (from Fit)
+    topic_id: Optional[str] = None
+    evidence: Optional[str] = None
+    matched_capability: Optional[str] = None
+    vol2_section: Optional[str] = None
+    user_answer: Optional[str] = None
 
 
 def _serialize(p: Proposal) -> dict:
@@ -255,6 +288,226 @@ async def feedback_live(body: LiveFeedbackRequest):
     return _stream(REVIEWER_SYSTEM, prompt)
 
 
+@router.post("/huddle")
+async def writer_huddle(body: HuddleRequest, ident: Identity = Depends(get_identity)):
+    """Talk-through coach: challenge pitch, leverage roster, conditional Flint gaps.
+
+    Returns structured JSON (not a Volume 2 dump). Writer ideas stay the spine.
+    """
+    pitch = (body.pitch or "").strip()
+    if not pitch:
+        raise HTTPException(status_code=400, detail="pitch is required")
+
+    kind = (body.solicitation_type or "CSO").strip().upper()
+    if kind not in ("CSO", "BAA"):
+        raise HTTPException(status_code=400, detail="solicitation_type must be CSO or BAA")
+
+    v = get_vault()
+    cid = ident.company_id
+    me_text = v.read_text(f"users/{ident.user_id}/me.md").strip()
+    roster = v.roster(cid)
+
+    flint: Optional[dict[str, Any]] = None
+    fit_gaps: list[str] = []
+    flint_status = "missing"
+    if body.topic_id:
+        flint_raw = v.cache_get(v.user_path(body.topic_id, ident, "flint.json"))
+        if isinstance(flint_raw, dict) and flint_raw:
+            # cache_get may return {"result": {...}} pointer or the payload itself
+            flint = flint_raw.get("result") if isinstance(flint_raw.get("result"), dict) else flint_raw
+            flint_status = "flint"
+        fit_raw = v.read_json(v.intel_fit_key(body.topic_id, cid, ident.user_id))
+        if isinstance(fit_raw, dict):
+            for g in fit_raw.get("gaps") or []:
+                if isinstance(g, str) and g.strip():
+                    fit_gaps.append(g.strip())
+            if flint is None and fit_raw:
+                flint = fit_raw
+                flint_status = "fit_fallback"
+
+    topic_ctx = await _build_topic_context(body.topic_id)
+    prompt = build_huddle_prompt(
+        solicitation_type=kind,
+        topic_ctx=topic_ctx,
+        pitch=pitch,
+        me_text=me_text,
+        roster=roster,
+        flint=flint,
+        fit_gaps=fit_gaps,
+        prior_ask=body.prior_ask,
+        writer_reply=body.writer_reply,
+    )
+
+    try:
+        data = await ollama_client.chat_json(
+            HUDDLE_SYSTEM,
+            prompt,
+            temperature=0.35,
+            num_predict=2500,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"huddle LLM failed: {e}") from e
+
+    if not isinstance(data, dict) or data.get("raw"):
+        raise HTTPException(
+            status_code=502,
+            detail="huddle model did not return usable JSON — retry",
+        )
+
+    result = normalize_huddle_result(data, roster)
+    result["meta"] = {
+        "solicitation_type": kind,
+        "topic_id": body.topic_id,
+        "flint_status": flint_status,
+        "roster_count": len(roster),
+        "me_chars": len(me_text),
+        "gap_inputs": len(fit_gaps) + (
+            len(flint.get("gaps") or []) if isinstance(flint, dict) else 0
+        ),
+    }
+    return result
+
+
+COACH_SYSTEM = (
+    "You are a DoD SBIR/STTR capture coach helping a writer address ONE solicitation "
+    "requirement at a time. You are advisory — never a gatekeeper. Ground every suggestion "
+    "ONLY in the writer's real experience (their ME/resume), their teammate roster, and the "
+    "evidence provided. NEVER invent personnel, past performance, customers, contract numbers, "
+    "awards, or capabilities that are not in the provided material. If a requirement cannot be "
+    "honestly substantiated from that material, say so: set is_true_gap=true and grounded=false, "
+    "and recommend a concrete teaming / roster move (or an honest 'we will stand this up in "
+    "Phase I') instead of fabricating. Return ONLY a JSON object, no prose."
+)
+
+
+def _coach_roster_block(roster: list) -> str:
+    lines: list[str] = []
+    for m in (roster or [])[:25]:
+        if not isinstance(m, dict):
+            continue
+        nm = m.get("display_name") or m.get("user_id") or ""
+        sk = m.get("skills")
+        sk = ", ".join(str(s) for s in sk) if isinstance(sk, list) else (sk or "")
+        lines.append(f"- {nm}: {sk}".rstrip().rstrip(":"))
+    return "\n".join(lines) or "(no roster on file)"
+
+
+def _build_coach_prompt(body: CoachRequest, me_text: str, roster: list, topic_ctx: str) -> str:
+    answer = (body.user_answer or "").strip()
+    mode = "JUDGE_AND_IMPROVE" if answer else "RECOMMEND"
+    me_block = (me_text or "(no resume on file)")[:6000]
+    parts: list[str] = [f"MODE: {mode}", topic_ctx or ""]
+    parts.append("\nREQUIREMENT TO ADDRESS:")
+    parts.append(f"- Need: {body.need}")
+    parts.append(f"- Current fit status (from Fit scoring vs the writer's experience): {body.status}")
+    if body.matched_capability:
+        parts.append(f"- What the writer already has (matched capability): {body.matched_capability}")
+    if body.evidence:
+        parts.append(f"- Evidence found in their experience: {body.evidence}")
+    if body.vol2_section:
+        parts.append(f"- Volume 2 section this maps to: {body.vol2_section}")
+    parts.append(
+        "\nWRITER'S REAL EXPERIENCE (ME / resume — the ONLY source of truth for their capabilities):\n"
+        + me_block
+    )
+    parts.append("\nTEAMMATE ROSTER (names + skills — may be cited by name):\n" + _coach_roster_block(roster))
+    if answer:
+        parts.append("\nWRITER'S PROPOSED ANSWER FOR THIS REQUIREMENT:\n" + answer[:4000])
+        parts.append(
+            "\nTASK: Judge (advisory) whether this answer specifically and credibly addresses the "
+            "requirement, substantiated by the experience above. Then provide an improved, fully "
+            "grounded version in `suggestion`. Set sufficient=true only if the answer genuinely "
+            "stands on its own; otherwise list exactly what is still missing."
+        )
+    else:
+        parts.append(
+            "\nTASK: The writer has not answered yet. Recommend how THEY — given the experience and "
+            "roster above — should address this requirement. Put concrete, grounded, Volume-2-ready "
+            "text in `suggestion`. Set sufficient=false and make `verdict` a short 'starting point' note."
+        )
+    parts.append(
+        "\nReturn ONLY this JSON object:\n"
+        "{\n"
+        '  "sufficient": true,\n'
+        '  "verdict": "one plain-language sentence",\n'
+        '  "missing": ["specific thing still needed"],\n'
+        '  "suggestion": "concrete Volume-2-ready text grounded ONLY in the experience/roster above",\n'
+        '  "grounded": true,\n'
+        '  "is_true_gap": false,\n'
+        '  "confidence": 0.0\n'
+        "}\n"
+        "If nothing in the experience substantiates this requirement, set is_true_gap=true and "
+        "grounded=false and make `suggestion` an honest teaming / Phase-I-standup recommendation — "
+        "do NOT fabricate experience."
+    )
+    return "\n".join(p for p in parts if p)
+
+
+def _coach_bool(x: Any, default: bool = False) -> bool:
+    if isinstance(x, bool):
+        return x
+    if x is None:
+        return default
+    return str(x).strip().lower() in ("true", "yes", "1")
+
+
+def _normalize_coach(data: dict) -> dict:
+    missing = data.get("missing")
+    if isinstance(missing, str):
+        missing = [missing] if missing.strip() else []
+    elif not isinstance(missing, list):
+        missing = []
+    missing = [str(m).strip() for m in missing if str(m).strip()][:6]
+    try:
+        conf = max(0.0, min(1.0, float(data.get("confidence"))))
+    except (TypeError, ValueError):
+        conf = 0.0
+    return {
+        "sufficient": _coach_bool(data.get("sufficient")),
+        "verdict": str(data.get("verdict") or "").strip(),
+        "missing": missing,
+        "suggestion": str(data.get("suggestion") or "").strip(),
+        "grounded": _coach_bool(data.get("grounded")),
+        "is_true_gap": _coach_bool(data.get("is_true_gap")),
+        "confidence": conf,
+    }
+
+
+@router.post("/coach")
+async def coach_requirement(body: CoachRequest, ident: Identity = Depends(get_identity)):
+    """Advisory, experience-grounded coaching for a single requirement.
+
+    No answer -> a recommendation; an answer -> an advisory sufficiency read plus
+    an improved, grounded version. Never fabricates experience.
+
+    TODO (feature-flagged via settings.llm_self_ground, default OFF): when the
+    coach returns low confidence, re-call it with a self-grounding pass against
+    the topic goals/requirements before responding. Deferred until the current
+    workflow is evaluated — see app/grounding.py.
+    """
+    v = get_vault()
+    cid = ident.company_id
+    me_text = v.read_text(f"users/{ident.user_id}/me.md").strip()
+    roster = v.roster(cid)
+    topic_ctx = await _build_topic_context(body.topic_id)
+    prompt = _build_coach_prompt(body, me_text, roster, topic_ctx)
+    try:
+        data = await ollama_client.chat_json(
+            COACH_SYSTEM,
+            prompt,
+            temperature=0.3,
+            num_predict=1100,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"coach LLM failed: {e}") from e
+    if not isinstance(data, dict) or data.get("raw"):
+        raise HTTPException(
+            status_code=502,
+            detail="coach model did not return usable JSON — retry",
+        )
+    return _normalize_coach(data)
+
+
 @router.post("/{pid}/feedback")
 async def feedback_saved(pid: int, session: Session = Depends(get_session)):
     """Full review of a saved proposal, including any related debrief lessons. Streams text."""
@@ -361,7 +614,7 @@ async def run_persona_review(
         collected: list[str] = []
         try:
             async for chunk in ollama_client.chat_stream(
-                persona_spec["system"], prompt, temperature=0.3
+                with_grounding(persona_spec["system"]), prompt, temperature=0.3
             ):
                 collected.append(chunk)
                 yield chunk

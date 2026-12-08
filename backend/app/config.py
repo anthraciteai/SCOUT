@@ -78,12 +78,23 @@ class Settings(BaseSettings):
     keycloak_audience: str = "scout-frontend"
     auth_issuer: str = ""
     auth_jwks_url: str = ""
+    # Keycloak Admin REST (deployment admin page: list/create realm users).
+    # Uses the bootstrap admin on the master realm via the admin-cli client.
+    keycloak_admin_user: str = ""
+    keycloak_admin_password: str = ""
+    keycloak_admin_client: str = "admin-cli"
 
     # Server
     cors_origins: str = "http://localhost:5173,http://localhost:8080"
 
     # Docling
     use_docling: bool = True
+
+    # Feature flag (TODO — NOT yet implemented): when an agent is unsure
+    # (low confidence), let it re-call itself re-grounded to the topic
+    # goals/requirements before finalizing. Off until the current agent
+    # workflow is evaluated, so default behavior and token spend are unchanged.
+    llm_self_ground: bool = False
 
     @property
     def cors_origin_list(self) -> list[str]:

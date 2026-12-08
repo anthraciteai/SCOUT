@@ -1,0 +1,115 @@
+# Windows HYBRID + Keycloak (standalone — run with ONLY this file):
+#
+#   docker compose -f docker-compose.winhybrid.yml up -d --build --remove-orphans
+#
+# Why this file exists: every other overlay runs the backend on
+# `network_mode: host` (a Linux / host-snap-Ollama assumption). On Windows
+# Docker Desktop a host-networked container is NOT reachable from the UI
+# container, so every /api call 502s and nothing persists. Here the backend
+# runs on the normal bridge network, publishes :8000, and the UI proxies to
+# http://backend:8000.
+#
+# Stack: local UI/API + AWS Bedrock LLM + REAL S3 vault (from .env) + Keycloak
+# sign-in (ON). Sign in at the UI as ken / ken  (also jake/jake, matt/matt).
+# With auth ON your work saves under users/ken/... instead of the dev stub.
+#
+# URLs:  UI        http://localhost:8080
+#        API docs  http://localhost:8000/docs
+#        Keycloak  http://localhost:8081   (admin / admin)
+
+services:
+  # On-prem S3 mirror / backup target for the admin page (local -> seaweed).
+  # The primary vault stays real AWS S3; this is the self-hosted backup.
+  seaweedfs:
+    image: chrislusf/seaweedfs:latest
+    container_name: scout-seaweedfs
+    command: server -s3 -s3.config=/etc/seaweedfs/s3config.json -dir=/data
+    ports:
+      - "8333:8333"
+      - "9333:9333"
+    volumes:
+      - seaweed_data:/data
+      - ./seaweedfs/s3config.json:/etc/seaweedfs/s3config.json:ro
+    restart: unless-stopped
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:25.0
+    container_name: scout-keycloak
+    command: start-dev --import-realm
+    ports:
+      - "8081:8080"
+    environment:
+      - KEYCLOAK_ADMIN=admin
+      - KEYCLOAK_ADMIN_PASSWORD=admin
+    volumes:
+      - ./keycloak/import:/opt/keycloak/data/import:ro
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./backend
+    container_name: scout-backend
+    env_file:
+      - .env
+    environment:
+      # --- bridge networking, not host (the Windows fix) ---
+      - OLLAMA_BASE_URL=
+      # --- hybrid LLM + real S3 vault (mirrors docker-compose.hybrid.yml) ---
+      - SCOUT_MODE=local
+      - LLM_PROVIDER=bedrock
+      - STORAGE_BACKEND=s3
+      - STORAGE_ENDPOINT=
+      - STORAGE_BUCKET=${STORAGE_BUCKET:-anthracite-scout-vault-us-east-2}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+      - AWS_REGION=${AWS_REGION:-us-east-2}
+      - BEDROCK_REGION=${BEDROCK_REGION:-us-east-1}
+      - BEDROCK_MODEL_ID=${BEDROCK_MODEL_ID:-openai.gpt-oss-120b-1:0}
+      - BEDROCK_EMBED_MODEL_ID=${BEDROCK_EMBED_MODEL_ID:-amazon.titan-embed-text-v2:0}
+      # --- auth ON via Keycloak so work persists under your real user ---
+      - AUTH_DISABLED=false
+      - AUTH_SECRET=${AUTH_SECRET:-scout-dev-secret-change-me}
+      - DEFAULT_COMPANY=${DEFAULT_COMPANY:-anthracite}
+      - SCOUT_OWNER_IDS=${SCOUT_OWNER_IDS:-keny,ken}
+      # JWKS is fetched over the bridge (keycloak:8080); the browser is sent to
+      # the public URL. identity.py accepts issuers derived from BOTH.
+      - KEYCLOAK_URL=http://keycloak:8080
+      - KEYCLOAK_PUBLIC_URL=http://localhost:8081
+      - KEYCLOAK_REALM=scout
+      - KEYCLOAK_AUDIENCE=scout-frontend
+      # Admin REST creds so the Deployment admin page can list + create realm
+      # users and assign groups (matches the keycloak service's bootstrap admin).
+      - KEYCLOAK_ADMIN_USER=${KEYCLOAK_ADMIN_USER:-admin}
+      - KEYCLOAK_ADMIN_PASSWORD=${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      # --- admin page backup target: on-prem SeaweedFS S3 mirror ---
+      - SEAWEED_ENDPOINT=http://seaweedfs:8333
+      - SEAWEED_BUCKET=scout
+      - SEAWEED_ACCESS_KEY=scout
+      - SEAWEED_SECRET_KEY=scout-secret-key
+    ports:
+      - "8000:8000"
+    volumes:
+      - app_data:/data
+      - ./backend/app:/app/app
+    depends_on:
+      - keycloak
+      - seaweedfs
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        - VITE_API_BASE=/api
+    container_name: scout-frontend
+    environment:
+      - BACKEND_UPSTREAM=http://backend:8000
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  app_data:
+  seaweed_data:

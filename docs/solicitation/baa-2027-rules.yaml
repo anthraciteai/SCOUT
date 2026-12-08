@@ -1,0 +1,15 @@
+solicitation_type: BAA
+title: DoW 2027 SBIR Broad Agency Announcement
+authority: "RFO 2.101 / 35.102 BAA procedures; SBA SBIR Policy Directive"
+tone: |
+  Frame work as scientific study and experimentation that advances knowledge,
+  understanding, and capability in defense-related areas — not merely buying a
+  finished system. Emphasize technical/scientific novelty and rigorous Phase I
+  proof, while remaining responsive to the topic problem statement.
+prefer_language:
+  - technical / scientific merit
+  - experimentation and study
+  - advancing understanding and capability
+  - novel research approach
+avoid_conflating_with: CSO commercial-solutions / rapid-fielding framing when the topic is BAA
+source_pdf: DoW 2027 SBIR BAA Preface_11042026.pdf

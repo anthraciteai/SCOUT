@@ -10,6 +10,7 @@ from .db import init_db
 from .identity import bind_identity_middleware
 from .org_seed import seed_org
 from .routers import (
+    admin,
     analysis,
     auth,
     catalog,
@@ -58,6 +59,7 @@ app.add_middleware(
 )
 
 app.include_router(system.router)
+app.include_router(admin.router)
 app.include_router(auth.router)
 app.include_router(org.router)
 app.include_router(topics.router)

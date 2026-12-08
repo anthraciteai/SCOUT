@@ -14,6 +14,7 @@ import Debriefs from "./pages/Debriefs";
 import Profile from "./pages/Profile";
 import Settings from "./pages/Settings";
 import Org from "./pages/Org";
+import Admin from "./pages/Admin";
 import Master from "./pages/Master";
 import Login from "./pages/Login";
 import {
@@ -90,6 +91,9 @@ function NavSection({ title, collapsed }: { title: string; collapsed?: boolean }
 
 function Sidebar({ collapsed }: { collapsed: boolean }) {
   const { ids } = useSelection();
+  const { user } = useAuth();
+  const roles = (user?.roles || []).map((r) => r.toLowerCase());
+  const isSuperAdmin = roles.includes("super_admin");
   return (
     <aside className={collapsed ? sidebarCollapsed : sidebar}>
       <div className={cx("mb-1 flex items-center gap-2", collapsed && "justify-center")}>
@@ -137,6 +141,9 @@ function Sidebar({ collapsed }: { collapsed: boolean }) {
 
         <NavSection title="Admin" collapsed={collapsed} />
         <NavItem to="/master" label="Master" hint="curate global artifacts" collapsed={collapsed} />
+        {isSuperAdmin && (
+          <NavItem to="/admin" label="Deployment" hint="backup, sync, users" collapsed={collapsed} />
+        )}
       </nav>
     </aside>
   );
@@ -183,6 +190,7 @@ export default function App() {
               element={<Navigate to={{ pathname: "/", search: "?view=catalog" }} replace />}
             />
             <Route path="/org" element={<Org />} />
+            <Route path="/admin" element={<Admin />} />
             <Route path="/master" element={<Master />} />
             <Route path="/login" element={<Login />} />
             <Route path="/topic/:id" element={<TopicDetail />} />

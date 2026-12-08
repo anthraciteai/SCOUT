@@ -5,6 +5,7 @@ from .. import llm_gate, ollama_client
 from ..agents import AGENTS
 from ..config import settings
 from ..identity import Identity, can_master_override, get_identity
+from ..llm_override import can_select_rerank_model
 
 router = APIRouter(prefix="/api/system", tags=["system"])
 
@@ -50,5 +51,6 @@ def policy(ident: Identity = Depends(get_identity)):
         "council_daily_user_cap": settings.council_daily_user_cap,
         "council_daily_company_cap": settings.council_daily_company_cap,
         "can_master_override": can_master_override(ident),
+        "can_select_rerank_model": can_select_rerank_model(ident),
         "roles": ident.roles,
     }

@@ -142,18 +142,42 @@ export interface ResumeExtract {
   _source?: string;
 }
 
+export interface MeVersionMeta {
+  sha: string;
+  source?: string;
+  filename?: string | null;
+  parent_sha?: string | null;
+  note?: string;
+  chars?: number;
+  created_at?: string;
+  is_current?: boolean;
+  has_export?: boolean;
+  has_source?: boolean;
+}
+
 export interface ResumeInfo {
   id: number;
   name: string;
   filename?: string;
   is_active: boolean;
   kind?: "me" | "company";
+  content_sha?: string | null;
+  deduped?: boolean;
+  versions?: MeVersionMeta[];
   chars: number;
   text?: string;
   extract?: ResumeExtract | null;
   extracted_at?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface MatchModelOption {
+  id: string;
+  key: string;
+  label: string;
+  match_count: number;
+  scanned_at?: string | null;
 }
 
 export interface MatchItem {
@@ -163,6 +187,9 @@ export interface MatchItem {
   title?: string;
   component?: string;
   program?: string;
+  /** Present on average view: per-LLM scores that were blended. */
+  score_by_model?: Record<string, number>;
+  llm_models?: string[];
   topic_status?: string;
   score: number;
   reasons: string[];
@@ -216,6 +243,14 @@ export interface MatchInbox {
   queries: string[];
   match_count: number;
   model: string;
+  llm_model?: string;
+  fingerprint?: string;
+  /** ``average`` (default) or a concrete model key. */
+  view?: string;
+  averaged_models?: string[];
+  available_models?: MatchModelOption[];
+  /** True when POST /scan returned an existing pack+model ranking (no recompute). */
+  cached?: boolean;
   catalog?: CatalogPassInfo | null;
   matches: MatchItem[];
   /** ISO timestamp of the previous scan we diffed against (null if first scan). */

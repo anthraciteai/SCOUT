@@ -65,8 +65,8 @@
       "enabled": true,
       "emailVerified": true,
       "email": "ken@anthracite.local",
-      "firstName": "Ken",
-      "lastName": "Health",
+      "firstName": "Keny",
+      "lastName": "Melgar",
       "credentials": [{ "type": "password", "value": "ken", "temporary": false }],
       "groups": ["/anthracite", "/capture"]
     },

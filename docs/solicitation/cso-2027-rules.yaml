@@ -1,0 +1,15 @@
+solicitation_type: CSO
+title: DoW 2027 SBIR Commercial Solutions Opening
+authority: "10 U.S.C. §3458; DFARS Subpart 212.70"
+tone: |
+  Frame solutions as responsive to end-user / program needs, bridging capability
+  gaps, and advancing technology in novel ways — including commercial tech applied
+  to DoW problems. CSO may reach prototype / demonstration / system-level readiness
+  beyond classic basic/applied research, when the topic allows.
+prefer_language:
+  - end-user need
+  - fielding / transition
+  - commercial solutions applied to DoW problems
+  - capability gap
+avoid_conflating_with: BAA research-only framing when the topic is CSO
+source_pdf: DoW 2027 SBIR CSO Preface_12022026.pdf

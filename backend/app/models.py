@@ -14,6 +14,7 @@ class Resume(SQLModel, table=True):
     text: str = ""
     is_active: bool = True
     kind: Optional[str] = Field(default="company")  # "me" | "company"
+    content_sha: Optional[str] = Field(default=None, index=True)  # ME body checksum
     extract_json: Optional[str] = None  # structured profile for the matcher
     extracted_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=_now)
@@ -129,13 +130,16 @@ class Debrief(SQLModel, table=True):
 
 
 class OpportunityMatch(SQLModel, table=True):
-    """A ranked opportunity from the last matcher scan (not a council run)."""
+    """A ranked opportunity from a matcher scan (one set per resume + LLM)."""
 
     __tablename__ = "opportunity_match"
 
     id: Optional[int] = Field(default=None, primary_key=True)
     topic_id: str = Field(index=True)
     resume_id: Optional[int] = Field(default=None, index=True)
+    # Which LLM produced this ranking / reasons. "" or "default" = env default.
+    # Keeps Gemma / Qwen / gpt-oss rankings side-by-side instead of overwriting.
+    llm_model: str = Field(default="", index=True)
     topic_code: Optional[str] = None
     title: Optional[str] = None
     component: Optional[str] = None
@@ -200,6 +204,10 @@ class MatchScan(SQLModel, table=True):
     queries_json: str = "[]"
     match_count: int = 0
     model: str = ""
+    # Master override id (empty = env default). Used with fingerprint for cache hits.
+    llm_model: str = ""
+    # mode|employee|company_blend|me_sha|company_sha|llm — same pack+model ⇒ reuse matches.
+    fingerprint: str = Field(default="", index=True)
     # Snapshot of the ranking so we can badge "NEW since <last scan>" without
     # replaying scores. Stored as a JSON list of topic_ids (top-50, ordered).
     top_ids_json: str = "[]"
