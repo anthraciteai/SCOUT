@@ -15,7 +15,7 @@ Canonical: `extract_json_object`, `strip_code_fence`, `payload_empty`.
 |---|---|
 | `json_extract.extract_json_object` / `payload_empty` | ✅ moved here; `json_extract.py` is now a shim |
 | `routers/proposals/tasks._safe_json` | ✅ uses `extract_json_object` |
-| `agents._safe_json` (used by matcher, catalog, collab, topic_intel) | ✅ now wraps `extract_json_object` (name kept for callers) |
+| `agents._safe_json` (used by matcher, catalog.text, collab, topic_intel) | ✅ now wraps `extract_json_object` (name kept for callers) |
 | `bedrock_client.strip_json_fence` | ⏳ migrate with `bedrock_client.py` |
 | `matcher.reasons._strip_fence` | ✅ uses `strip_code_fence` |
 | `matcher.reasons._parse_reason_json` | ✅ uses `extract_json_object` (verdict-merge stays domain) |
@@ -26,7 +26,8 @@ Canonical: `sha16`, `sha_hex(data, n)` (accepts str or bytes).
 |---|---|
 | `routers/proposals/_common.sha16` | ✅ re-exports `commons.sha16` |
 | `vault.versions.put_blob` `[:16]` | ✅ uses `sha16` |
-| `me_versions` `[:16]`, `catalog` ×3, `collab` `[:16]`/`[:24]` | ⏳ migrate with each file |
+| `catalog.fingerprints.fingerprint`/`content_sha` + `catalog.tags.write_resume_tags` (×3) | ✅ use `sha16` |
+| `me_versions` `[:16]`, `collab` `[:16]`/`[:24]` | ⏳ migrate with each file |
 | `topics` etag `[:32]` (bytes) | ⏳ (use `sha_hex(data, 32)`) |
 | `identity`/`org_seed` HMAC + password hashes | 🧭 security-specific, leave as-is |
 
