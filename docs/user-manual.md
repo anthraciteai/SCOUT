@@ -313,6 +313,15 @@ room** and proposal writing use. Lost bids feed the **Debriefs** loop.
 - Every persona review (Technical / Military / Researcher) is **snapshotted**, so
   you can browse past reads and watch the proposal improve over time.
 
+**Draft a solution with a voice.** Once a proposal is linked to a topic, pick a
+voice — grouped into **Product voices** (Canari / Vein / Davy: *does this SBIR
+map?*) and **Team voices** (Anthracite / Collier / Hewer / Flint: *how would we
+bid it?*) — and hit **Draft a solution using {voice}**. That voice drafts the
+sections it owns (its *Writes into this draft* chips), grounded only in the topic
+and what you can actually show, straight into the working log below:
+
+![Proposals — draft a solution with a voice](img/proposals-draft-voice.png)
+
 ### Team room — collaborate per bid
 
 The **Team room** (`/desk`, or `/desk/:topicId`) is the shared per-bid workspace

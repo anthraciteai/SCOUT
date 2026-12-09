@@ -17,6 +17,9 @@ export default function AgentChat({
   proposalText,
   compact,
   fill,
+  prefill,
+  prefillNonce,
+  prefillSend,
 }: {
   topicId: string;
   agent: string;
@@ -24,6 +27,12 @@ export default function AgentChat({
   proposalText?: string;
   compact?: boolean;
   fill?: boolean;
+  /** Seed the composer from a parent (e.g. a "Draft a solution using X" button). */
+  prefill?: string;
+  /** Bump this to (re)apply `prefill`; lets the same text be re-triggered. */
+  prefillNonce?: number;
+  /** When true, applying a prefill sends it immediately instead of only filling the box. */
+  prefillSend?: boolean;
 }) {
   const [log, setLog] = useState<AgentChatLog | null>(null);
   const [draft, setDraft] = useState("");
@@ -53,8 +62,8 @@ export default function AgentChat({
     if (el) el.scrollTop = el.scrollHeight;
   }, [log?.messages.length, busy]);
 
-  async function send() {
-    const message = draft.trim();
+  async function sendText(raw: string) {
+    const message = raw.trim();
     if (!message || busy) return;
     setBusy(true);
     setError("");
@@ -81,6 +90,18 @@ export default function AgentChat({
       setBusy(false);
     }
   }
+
+  function send() {
+    void sendText(draft);
+  }
+
+  // Parent-driven prefill: fill (or send) a seeded message when the nonce bumps.
+  useEffect(() => {
+    if (!prefillNonce || !prefill?.trim()) return;
+    if (prefillSend) void sendText(prefill);
+    else setDraft(prefill);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefillNonce]);
 
   const messages = log?.messages || [];
 
