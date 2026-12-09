@@ -38,6 +38,7 @@ You ─▶ Profile (resume = ME) + Company (mission / products)
 
 | Doc | What's in it |
 |-----|--------------|
+| [`user-manual.md`](user-manual.md) | **Task-first user manual** — every workflow, with worked examples + screenshots |
 | [`pages.md`](pages.md) | Every screen in the UI: route, what it's for, which APIs it calls |
 | [`workflows.md`](workflows.md) | End-to-end flows (login/CAGE → profile → Topics → fit → council → proposal → debrief) |
 | [`backend-api.md`](backend-api.md) | FastAPI routers and what each group of endpoints does |
