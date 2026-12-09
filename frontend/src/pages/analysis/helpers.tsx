@@ -1,16 +1,10 @@
 import { card, kv, textMeta } from "../../ui";
 import type { AgentResult } from "../../types";
+import { COLORS } from "../../components/agentWorkspace";
 
-export const AGENT_COLORS: Record<string, string> = {
-  Canari: "#35d07f",
-  Vein: "#ff7a1a",
-  Vien: "#ff7a1a",
-  Anthracite: "#a3a9b4",
-  Collier: "#c98b3a",
-  Hewer: "#e0704f",
-  Flint: "#ffc24b",
-  Davy: "#8a7bff",
-};
+// Canonical agent palette lives in agentWorkspace.COLORS; `Vien` is a legacy
+// spelling alias kept so an older run labelled "Vien" still resolves to ember.
+export const AGENT_COLORS: Record<string, string> = { ...COLORS, Vien: "#ff7a1a" };
 
 export function recClass(rec?: string) {
   const v = (rec || "").toUpperCase();
