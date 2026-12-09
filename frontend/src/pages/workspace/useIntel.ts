@@ -200,6 +200,7 @@ export function useIntel(id: string, tab: WorkspaceTab) {
   const code = meta?.topic_code || topic?.topicCode || cat?.code;
 
   return {
+    id,
     topic, summary, setSummary, summaryBusy, fit, setFit, fitBusy,
     fitJob, summaryJob, raw, rawBusy, intel, err, meta, title, code,
     refreshIntel, doSummary, doFit, doRaw,

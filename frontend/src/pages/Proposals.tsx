@@ -8,6 +8,7 @@ import CostStudio from "../components/CostStudio";
 import { useProposals } from "./proposals/useProposals";
 import ProposalList from "./proposals/ProposalList";
 import ProposalEditor from "./proposals/ProposalEditor";
+import ReferenceLibrary from "./proposals/ReferenceLibrary";
 
 export default function Proposals() {
   const p = useProposals();
@@ -22,6 +23,8 @@ export default function Proposals() {
       </p>
 
       <ProposalStatusChart proposals={p.list} reviewCounts={p.reviewCounts} />
+
+      <ReferenceLibrary />
 
       <div className={row} style={{ alignItems: "flex-start", gap: 16 }}>
         {/* List */}

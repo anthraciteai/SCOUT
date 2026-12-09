@@ -18,7 +18,7 @@ unchanged. A few names are re-exported for back-compat (tests + imports).
 """
 from fastapi import APIRouter
 
-from . import cost, crud, drafting, reviews, tasks
+from . import cost, crud, drafting, past, reviews, tasks
 from .coach_logic import _build_coach_prompt, _coach_bool, _normalize_coach
 from .prompts import COACH_SYSTEM, PERSONAS, REVIEWER_SYSTEM
 from .schemas import CoachRequest
@@ -28,6 +28,7 @@ router = APIRouter()
 # Order matters: literal routes (/personas, /reviews/*) must register before
 # crud's "/{pid}" so FastAPI doesn't try to parse them as an int pid.
 # (Each sub-router carries the /api/proposals prefix + tags.)
+router.include_router(past.router)
 router.include_router(reviews.router)
 router.include_router(drafting.router)
 router.include_router(tasks.router)

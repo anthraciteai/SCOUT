@@ -9,6 +9,7 @@ export * from "./tracker";
 export * from "./proposals";
 export * from "./cost";
 export * from "./debriefs";
+export * from "./pastProposals";
 export * from "./resume";
 export * from "./matches";
 export * from "./catalog";

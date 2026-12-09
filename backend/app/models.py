@@ -129,6 +129,27 @@ class Debrief(SQLModel, table=True):
     created_at: datetime = Field(default_factory=_now)
 
 
+class PastProposal(SQLModel, table=True):
+    """A prior proposal (uploaded file or imported Scout draft) indexed for
+    token-cheap reference retrieval. Each chunk carries its own embedding so
+    'Addressed before?' is an in-process cosine scan — never a chat call."""
+
+    __tablename__ = "past_proposal"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    company_id: str = Field(default="", index=True)   # corpus is company-shared
+    user_id: Optional[str] = None                     # who added it
+    title: str = "Proposal"
+    filename: Optional[str] = None
+    topic_code: Optional[str] = None
+    source: str = "upload"                             # upload | scout
+    extracted_text: str = ""
+    # JSON list of {"heading": str, "text": str, "embedding": [float]}
+    chunks_json: str = "[]"
+    embed_model: str = ""                              # only cosine same-model vectors
+    created_at: datetime = Field(default_factory=_now)
+
+
 class OpportunityMatch(SQLModel, table=True):
     """A ranked opportunity from a matcher scan (one set per resume + LLM)."""
 

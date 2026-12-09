@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { btn, card, cx, pill, row, scoreBig, spinner, spread, textMeta, tightList } from "../../../ui";
 import JobProgress from "../../../components/JobProgress";
+import AddressedBefore from "../../../components/AddressedBefore";
 import { fitBarTone, recClass, sameText } from "../helpers";
 import type { WsIntel } from "../useIntel";
 import type { FitRequirement } from "../../../api";
@@ -16,7 +17,7 @@ const STATUS: Record<
 const ORDER: FitRequirement["status"][] = ["gap", "partial", "meets"];
 
 export default function FitTab({ intel }: { intel: WsIntel }) {
-  const { fit, fitBusy, fitJob, doFit } = intel;
+  const { id, fit, fitBusy, fitJob, doFit } = intel;
 
   if (!fit) {
     return (
@@ -142,6 +143,7 @@ export default function FitTab({ intel }: { intel: WsIntel }) {
                     {r.evidence}
                   </div>
                 )}
+                {r.status !== "meets" && <AddressedBefore query={r.need} topicId={id} />}
               </div>
             );
           })}

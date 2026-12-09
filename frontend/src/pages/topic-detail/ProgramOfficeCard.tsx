@@ -1,4 +1,5 @@
 import { card, cx, kv, pill, row, spread, tagCls } from "../../ui";
+import AddressedBefore from "../../components/AddressedBefore";
 import type { TopicDetailState } from "./useTopicDetail";
 
 export default function ProgramOfficeCard({ d }: { d: TopicDetailState }) {
@@ -48,12 +49,15 @@ export default function ProgramOfficeCard({ d }: { d: TopicDetailState }) {
       )}
       {!!(po.red_flags || []).length && (
         <div style={{ marginTop: 10 }}>
-          <div className={kv} style={{ marginBottom: 4 }}>Red flags</div>
-          <ul style={{ margin: 0, paddingLeft: 18 }}>
+          <div className={kv} style={{ marginBottom: 6 }}>Red flags</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {(po.red_flags || []).map((r, i) => (
-              <li key={i} style={{ fontSize: 13.5, lineHeight: 1.5 }} className="text-amber">{r}</li>
+              <div key={i} className="rounded-[10px] border border-hair p-2.5">
+                <div style={{ fontSize: 13.5, lineHeight: 1.5 }} className="text-amber">{r}</div>
+                <AddressedBefore query={r} topicId={d.id} />
+              </div>
             ))}
-          </ul>
+          </div>
         </div>
       )}
     </div>

@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { btn, card, cx, pill, row, spinner, spread, textMeta, tightList } from "../../../ui";
 import Markdown from "../../../components/Markdown";
+import AddressedBefore from "../../../components/AddressedBefore";
 import type { WsIntel } from "../useIntel";
 import type { WsDraft } from "../useDraft";
 
 export default function DeficiencyWorkbench({ intel, draft }: { intel: WsIntel; draft: WsDraft }) {
-  const { fit, fitBusy, doFit } = intel;
+  const { id, fit, fitBusy, doFit } = intel;
   const {
     deficiencies, addedCount, coach, coachBusy, answers, addedReqs,
     setAnswers, runCoach, addToDraft, makeInitialDraft,
@@ -152,6 +153,16 @@ export default function DeficiencyWorkbench({ intel, draft }: { intel: WsIntel; 
                       {added ? "Re-add to draft" : "Add to draft"}
                     </button>
                   </div>
+                  <AddressedBefore
+                    query={req.need}
+                    topicId={id}
+                    onInsert={(text) =>
+                      setAnswers((m) => ({
+                        ...m,
+                        [idx]: (m[idx] || "").trim() ? `${m[idx]}\n\n${text}` : text,
+                      }))
+                    }
+                  />
                   {c && (
                     <div className="mt-2.5 border-t border-hair pt-2">
                       <p style={{ margin: 0 }}>
