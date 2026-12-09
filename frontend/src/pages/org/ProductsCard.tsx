@@ -79,7 +79,7 @@ export default function ProductsCard({ o }: { o: OrgState }) {
       </div>
 
       <div style={{ marginTop: 10 }}>
-        <button onClick={saveProducts} disabled={savingProducts}>
+        <button className={btn()} onClick={saveProducts} disabled={savingProducts}>
           {savingProducts ? "Saving…" : "Save products"}
         </button>
       </div>

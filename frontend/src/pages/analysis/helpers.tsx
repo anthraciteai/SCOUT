@@ -1,4 +1,4 @@
-import { card, kv, textMeta } from "../../ui";
+import { card, kv, textMeta, tightList } from "../../ui";
 import type { AgentResult } from "../../types";
 import { COLORS } from "../../components/agentWorkspace";
 
@@ -11,7 +11,7 @@ export { recClass } from "../../lib/commons/verdict";
 export function List({ items }: { items?: unknown }) {
   if (!Array.isArray(items) || items.length === 0) return <span className={textMeta}>—</span>;
   return (
-    <ul className="tight">
+    <ul className={tightList}>
       {items.map((x, i) => (
         <li key={i}>{String(x)}</li>
       ))}

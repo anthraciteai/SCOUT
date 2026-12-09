@@ -115,7 +115,7 @@ export default function CostStudio({
                 Stop
               </button>
             ) : (
-              <button onClick={send} disabled={!msg.trim()}>
+              <button className={btn()} onClick={send} disabled={!msg.trim()}>
                 Send
               </button>
             )}
@@ -148,7 +148,7 @@ export default function CostStudio({
       <div style={{ marginTop: 12, borderTop: "1px solid var(--panel-2)", paddingTop: 12 }}>
         <div className={cx(row, spread)}>
           <div className={row} style={{ gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-            <button onClick={runRollup} disabled={rollupBusy || state.bom.length === 0}>
+            <button className={btn()} onClick={runRollup} disabled={rollupBusy || state.bom.length === 0}>
               {rollupBusy ? "Budget Man is adding…" : "Ask Budget Man to roll it up"}
             </button>
             <span className={textMeta} style={{ fontSize: 12 }}>

@@ -1,4 +1,4 @@
-import { card, cx, row, spread, textMeta } from "../ui";
+import { btn, card, cx, row, spread, textMeta } from "../ui";
 import { PERSONA_COLORS, PERSONA_ORDER } from "./past-reviews/helpers";
 import { usePastReviews } from "./past-reviews/usePastReviews";
 import ReviewList from "./past-reviews/ReviewList";
@@ -36,7 +36,7 @@ export default function PastReviews({
             return (
               <button
                 key={key}
-                className={on ? "small" : "ghost small"}
+                className={btn({ variant: on ? "primary" : "ghost", size: "sm" })}
                 onClick={() => {
                   r.setTab(key);
                   r.setOpenId(reviews[key]?.[0]?.id ?? null);

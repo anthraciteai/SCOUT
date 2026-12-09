@@ -36,7 +36,7 @@ export default function ProposalEditor({ p }: { p: ProposalsState }) {
         placeholder="Write your proposal here…"
       />
       <div className={row} style={{ marginTop: 10 }}>
-        <button onClick={p.save}>Save</button>
+        <button className={btn()} onClick={p.save}>Save</button>
         <input
           className={grow}
           value={p.focus}

@@ -11,7 +11,7 @@ export default function ReaderTab({ intel }: { intel: WsIntel }) {
           <p style={{ marginTop: 0 }} className={textMeta}>
             Summarize first — the reader highlights the sentence each requirement came from.
           </p>
-          <button onClick={() => doSummary(false)} disabled={summaryBusy}>
+          <button className={btn()} onClick={() => doSummary(false)} disabled={summaryBusy}>
             {summaryBusy ? "Summarizing…" : "Summarize this topic"}
           </button>
         </div>

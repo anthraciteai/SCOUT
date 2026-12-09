@@ -1,4 +1,4 @@
-import { card, cx, spinner, selbar, textMeta } from "../ui";
+import { btn, card, cx, spinner, selbar, textMeta } from "../ui";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "../toast";
 import { useAuth } from "../auth";
@@ -124,7 +124,7 @@ export default function Topics() {
           <span>
             <strong>{selection.ids.length}</strong> topic{selection.ids.length > 1 ? "s" : ""} selected
           </span>
-          <button type="button" onClick={() => navigate("/analysis")}>
+          <button className={btn()} type="button" onClick={() => navigate("/analysis")}>
             Run council →
           </button>
         </div>

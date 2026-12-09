@@ -25,7 +25,7 @@ export default function MeGate({
         </p>
         <div className={row}>
           <input type="file" ref={fileRef} accept=".pdf,.docx,.txt" />
-          <button onClick={uploadResume} disabled={uploading}>
+          <button className={btn()} onClick={uploadResume} disabled={uploading}>
             {uploading ? "Uploading…" : "Upload as ME"}
           </button>
           <button className={btn({ variant: "ghost" })} onClick={onPaste}>

@@ -107,7 +107,7 @@ export default function Login() {
             placeholder="password"
           />
         )}
-        <button onClick={() => asUser(username)} disabled={busy || !username.trim()}>
+        <button className={btn()} onClick={() => asUser(username)} disabled={busy || !username.trim()}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
       </div>

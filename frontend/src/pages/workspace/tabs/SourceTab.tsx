@@ -10,7 +10,7 @@ export default function SourceTab({ intel }: { intel: WsIntel }) {
           <p style={{ marginTop: 0 }} className={textMeta}>
             The raw OCR text the summary and fit are built from.
           </p>
-          <button onClick={() => doRaw(false)}>Load raw text</button>
+          <button className={btn()} onClick={() => doRaw(false)}>Load raw text</button>
         </div>
       )}
       {rawBusy && <div className={cx(card, spinner)}>Extracting…</div>}

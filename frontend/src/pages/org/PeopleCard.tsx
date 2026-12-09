@@ -54,7 +54,7 @@ export default function PeopleCard({ o }: { o: OrgState }) {
             onChange={(e) => setHireDraft({ ...hireDraft, skills: e.target.value })}
             placeholder="Skills (comma separated): PX4, ULog, ATAK…"
           />
-          <button onClick={hire} disabled={busy === hireDraft.user_id}>
+          <button className={btn({ size: "sm" })} onClick={hire} disabled={busy === hireDraft.user_id}>
             {busy === hireDraft.user_id ? "Hiring…" : "Hire"}
           </button>
         </div>

@@ -1,4 +1,7 @@
-import { agentGrid, btn, card, cx, row, spread, spinner, tagCls, textMeta } from "../../../ui";
+import {
+  agentGrid, btn, card, cx, reqBadge, reqEvi, reqList, reqNeed, reqRow,
+  row, spread, spinner, tagCls, textMeta, tightList,
+} from "../../../ui";
 import JobProgress from "../../../components/JobProgress";
 import type { WsIntel } from "../useIntel";
 
@@ -11,7 +14,7 @@ export default function SummaryTab({ intel, onSeed }: { intel: WsIntel; onSeed: 
           <p style={{ marginTop: 0 }} className={textMeta}>
             Read the PDF and condense it into a brief + requirements.
           </p>
-          <button onClick={() => doSummary(false)}>Summarize this topic</button>
+          <button className={btn()} onClick={() => doSummary(false)}>Summarize this topic</button>
         </div>
       )}
       {summaryJob ? (
@@ -65,7 +68,7 @@ export default function SummaryTab({ intel, onSeed }: { intel: WsIntel; onSeed: 
             {summary.phases.length > 0 && (
               <>
                 <h3>Phases</h3>
-                <ul className="tight">
+                <ul className={tightList}>
                   {summary.phases.map((p, i) => (
                     <li key={i}>{p}</li>
                   ))}
@@ -81,15 +84,13 @@ export default function SummaryTab({ intel, onSeed }: { intel: WsIntel; onSeed: 
                 Score fit vs you →
               </button>
             </div>
-            <div className="req-list">
+            <div className={reqList}>
               {summary.requirements.map((r, i) => (
-                <div className="req-row" key={i}>
-                  <span className="req-badge" style={{ borderColor: "var(--border-strong)" }}>
-                    {i + 1}
-                  </span>
-                  <div className="req-body">
-                    <div className="req-need">{r.need}</div>
-                    {r.evidence && <div className="req-evi">{r.evidence}</div>}
+                <div className={reqRow} key={i}>
+                  <span className={reqBadge()}>{i + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className={reqNeed}>{r.need}</div>
+                    {r.evidence && <div className={reqEvi}>{r.evidence}</div>}
                   </div>
                 </div>
               ))}

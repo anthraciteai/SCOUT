@@ -70,7 +70,7 @@ export default function Settings() {
             </div>
             {!ollama.model_ready && (
               <div style={{ marginTop: 12 }}>
-                <button onClick={pull} disabled={pulling}>
+                <button className={btn()} onClick={pull} disabled={pulling}>
                   {pulling ? "Pulling (this is large, be patient)…" : `Pull ${ollama.configured_model}`}
                 </button>
                 <span className={textMeta} style={{ marginLeft: 10 }}>

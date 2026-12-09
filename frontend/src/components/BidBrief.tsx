@@ -1,4 +1,5 @@
 import { type TopicMeta } from "../api";
+import { btn } from "../ui";
 import { COLORS, ROLES, type AgentName } from "./agentWorkspace";
 import JobProgress from "./JobProgress";
 import ProductOdds from "./bid-brief/ProductOdds";
@@ -45,7 +46,7 @@ export default function BidBrief({
           </h3>
         </div>
         <button
-          className={brief ? "ghost small" : "small"}
+          className={btn({ variant: brief ? "ghost" : "primary", size: "sm" })}
           onClick={() => run(Boolean(brief))}
           disabled={active}
         >

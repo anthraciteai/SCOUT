@@ -71,7 +71,7 @@ export default function Debriefs() {
             placeholder="Related topic ID (optional)"
           />
           <input type="file" ref={fileRef} accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.tiff" />
-          <button onClick={upload} disabled={uploading}>
+          <button className={btn()} onClick={upload} disabled={uploading}>
             {uploading ? "Extracting…" : "Upload & extract"}
           </button>
         </div>

@@ -1,4 +1,4 @@
-import { agentChat, agentChatLog, btn, chatAvatar, chatBubble, chatMeta, chatRow, chatRowTheirs, chatTyping, chatWho, cx, row, spread, textMeta } from "../ui";
+import { agentChat, agentChatFill, agentChatLog, btn, chatAvatar, chatBubble, chatBubbleMine, chatMeta, chatRow, chatRowMine, chatRowTheirs, chatTyping, chatWho, cx, row, spread, textMeta } from "../ui";
 import { useEffect, useRef, useState } from "react";
 import { COLORS } from "./agentWorkspace";
 import { AnalysisApi } from "../api";
@@ -106,7 +106,7 @@ export default function AgentChat({
   const messages = log?.messages || [];
 
   return (
-    <div className={`agent-chat${fill ? " fill" : ""}`} style={{ borderColor: color }}>
+    <div className={cx(agentChat, fill && agentChatFill)} style={{ borderColor: color }}>
       <div className={cx(row, spread)} style={{ marginBottom: 8 }}>
         <div className={textMeta}>
           Working log with {agent}
@@ -133,7 +133,7 @@ export default function AgentChat({
           const avatarColor = mine ? "var(--muted)" : color;
           const initial = (who || "?").trim().charAt(0).toUpperCase();
           return (
-            <div key={i} className={`chat-row ${mine ? "mine" : "theirs"}`}>
+            <div key={i} className={cx(chatRow, mine ? chatRowMine : chatRowTheirs)}>
               <div className={chatMeta}>
                 <span className={chatAvatar} style={{ background: avatarColor }}>
                   {initial}
@@ -142,7 +142,7 @@ export default function AgentChat({
                   {who}
                 </span>
               </div>
-              <div className={chatBubble} style={mine ? undefined : { borderColor: color }}>
+              <div className={cx(chatBubble, mine && chatBubbleMine)} style={mine ? undefined : { borderColor: color }}>
                 {m.text}
               </div>
             </div>

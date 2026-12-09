@@ -73,13 +73,9 @@ export default function ConfirmFooter({
           </button>
         )}
         <button
+          className={btn()}
           onClick={() => commit(false)}
           disabled={running || (mode === "employee" && !employeeId)}
-          style={{
-            background: "var(--accent)",
-            color: "#0a0b0d",
-            borderColor: "var(--accent)",
-          }}
         >
           {running ? "Ranking…" : cacheHit ? "Re-rank fresh" : "Rank now"}
         </button>

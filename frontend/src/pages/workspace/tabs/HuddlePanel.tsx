@@ -1,4 +1,4 @@
-import { agentGrid, btn, card, cx, row, spread, textMeta } from "../../../ui";
+import { agentGrid, btn, card, cx, row, spread, textMeta, tightList } from "../../../ui";
 import type { SolicitationType } from "../../../api";
 import type { WsDraft } from "../useDraft";
 
@@ -80,7 +80,7 @@ export default function HuddlePanel({ draft }: { draft: WsDraft }) {
             {huddle.challenges.length === 0 ? (
               <p className={textMeta}>No stack challenges this turn.</p>
             ) : (
-              <ul className="tight">
+              <ul className={tightList}>
                 {huddle.challenges.map((c, i) => (
                   <li key={i}>
                     <strong>{c.current_choice || "Choice"}</strong>
@@ -108,7 +108,7 @@ export default function HuddlePanel({ draft }: { draft: WsDraft }) {
                 here.
               </p>
             ) : (
-              <ul className="tight">
+              <ul className={tightList}>
                 {huddle.leverage.map((L, i) => (
                   <li key={i}>
                     <strong>{L.person || L.user_id}</strong>
@@ -130,7 +130,7 @@ export default function HuddlePanel({ draft }: { draft: WsDraft }) {
             {huddle.unaddressed_gaps.length === 0 ? (
               <p className={textMeta}>Pitch covered the known Flint/fit gaps (or none were loaded).</p>
             ) : (
-              <ul className="tight">
+              <ul className={tightList}>
                 {huddle.unaddressed_gaps.map((g, i) => (
                   <li key={i}>
                     <strong>{g.gap}</strong>
@@ -148,7 +148,7 @@ export default function HuddlePanel({ draft }: { draft: WsDraft }) {
             {huddle.covered_gaps.length > 0 && (
               <>
                 <h3>Already covered by your pitch</h3>
-                <ul className="tight">
+                <ul className={tightList}>
                   {huddle.covered_gaps.map((g, i) => (
                     <li key={i}>
                       {g.gap}
@@ -165,7 +165,7 @@ export default function HuddlePanel({ draft }: { draft: WsDraft }) {
           <div className={card} style={{ gridColumn: "1 / -1" }}>
             <h3 style={{ marginTop: 0 }}>What&apos;s your plan?</h3>
             {huddle.ask_writer.length > 0 && (
-              <ul className="tight">
+              <ul className={tightList}>
                 {huddle.ask_writer.map((q, i) => (
                   <li key={i}>{q}</li>
                 ))}

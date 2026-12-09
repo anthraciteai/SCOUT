@@ -1,5 +1,8 @@
 import { Link } from "react-router-dom";
-import { agentGrid, btn, card, cx, pill, row, spinner, spread, textMeta } from "../../../ui";
+import {
+  agentGrid, btn, card, cx, pill, reqBadge, reqEvi, reqList, reqMatch, reqNeed, reqRow,
+  row, scoreBig, spinner, spread, textMeta, tightList,
+} from "../../../ui";
 import JobProgress from "../../../components/JobProgress";
 import { fitClass, recClass } from "../helpers";
 import type { WsIntel } from "../useIntel";
@@ -13,7 +16,7 @@ export default function FitTab({ intel }: { intel: WsIntel }) {
           <p style={{ marginTop: 0 }} className={textMeta}>
             Score each requirement against your profile — meets / partial / gap.
           </p>
-          <button onClick={() => doFit(false)}>Score fit vs your profile</button>
+          <button className={btn()} onClick={() => doFit(false)}>Score fit vs your profile</button>
         </div>
       )}
       {fitJob ? (
@@ -26,9 +29,9 @@ export default function FitTab({ intel }: { intel: WsIntel }) {
           <div className={card}>
             <div className={cx(row, spread)}>
               <div>
-                <div className={`score ${fitClass(fit.overall_fit)}`}>
+                <div className={scoreBig(fitClass(fit.overall_fit))}>
                   {Math.round(fit.overall_fit)}
-                  <span style={{ fontSize: 13, color: "var(--muted)" }}> / 100 fit</span>
+                  <span className="text-[13px] font-semibold text-muted"> / 100 fit</span>
                 </div>
                 {fit.recommendation && (
                   <span className={pill(recClass(fit.recommendation))} style={{ marginTop: 6 }}>
@@ -50,15 +53,15 @@ export default function FitTab({ intel }: { intel: WsIntel }) {
 
           <div className={card}>
             <h3 style={{ marginTop: 0 }}>Requirement-by-requirement</h3>
-            <div className="req-list">
+            <div className={reqList}>
               {fit.requirements.map((r, i) => (
-                <div className="req-row" key={i}>
-                  <span className={`req-badge ${r.status}`}>{r.status}</span>
-                  <div className="req-body">
-                    <div className="req-need">{r.need}</div>
-                    {r.evidence && <div className="req-evi">{r.evidence}</div>}
+                <div className={reqRow} key={i}>
+                  <span className={reqBadge(r.status)}>{r.status}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className={reqNeed}>{r.need}</div>
+                    {r.evidence && <div className={reqEvi}>{r.evidence}</div>}
                     {r.matched_capability && (
-                      <div className="req-match">✓ {r.matched_capability}</div>
+                      <div className={reqMatch}>✓ {r.matched_capability}</div>
                     )}
                   </div>
                 </div>
@@ -69,15 +72,15 @@ export default function FitTab({ intel }: { intel: WsIntel }) {
           <div className={agentGrid}>
             <div className={card}>
               <h3 style={{ marginTop: 0 }}>Strengths</h3>
-              <ul className="tight">
+              <ul className={tightList}>
                 {fit.strengths.map((s, i) => (
                   <li key={i}>{s}</li>
                 ))}
               </ul>
             </div>
             <div className={card}>
-              <h3 style={{ marginTop: 0, color: "var(--red)" }}>Gaps to close</h3>
-              <ul className="tight">
+              <h3 style={{ marginTop: 0 }} className="text-red">Gaps to close</h3>
+              <ul className={tightList}>
                 {fit.gaps.map((g, i) => (
                   <li key={i}>{g}</li>
                 ))}

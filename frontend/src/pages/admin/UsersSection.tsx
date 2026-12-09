@@ -63,7 +63,7 @@ export default function UsersSection({ a }: { a: AdminState }) {
               <input type="checkbox" checked={addDraft.hire} onChange={(e) => setAddDraft({ ...addDraft, hire: e.target.checked })} />
               <span className={textMeta}>also hire into {co?.company_id || "this company"}</span>
             </label>
-            <button onClick={addUser} disabled={adding || !kcConfigured}>{adding ? "Creating…" : "Create account"}</button>
+            <button className={btn()} onClick={addUser} disabled={adding || !kcConfigured}>{adding ? "Creating…" : "Create account"}</button>
           </div>
         </div>
       )}

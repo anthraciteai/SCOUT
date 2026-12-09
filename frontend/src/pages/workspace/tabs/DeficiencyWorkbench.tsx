@@ -1,4 +1,4 @@
-import { btn, card, cx, row, spinner, spread, textMeta } from "../../../ui";
+import { btn, card, cx, row, spinner, spread, textMeta, tightList } from "../../../ui";
 import type { WsIntel } from "../useIntel";
 import type { WsDraft } from "../useDraft";
 
@@ -131,7 +131,7 @@ export default function DeficiencyWorkbench({ intel, draft }: { intel: WsIntel; 
                       </p>
                       {c.verdict && <p style={{ margin: "6px 0 0" }}>{c.verdict}</p>}
                       {c.missing.length > 0 && (
-                        <ul className="tight" style={{ marginTop: 6 }}>
+                        <ul className={tightList} style={{ marginTop: 6 }}>
                           {c.missing.map((m, i) => (
                             <li key={i}>{m}</li>
                           ))}

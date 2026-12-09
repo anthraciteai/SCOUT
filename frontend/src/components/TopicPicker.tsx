@@ -183,7 +183,7 @@ export default function TopicPicker({ value, onChange }: Props) {
               }}
               placeholder="Search open topics by keyword…"
             />
-            <button type="button" onClick={runSearch} disabled={searching}>
+            <button className={btn()} type="button" onClick={runSearch} disabled={searching}>
               {searching ? "Searching…" : "Search"}
             </button>
           </div>

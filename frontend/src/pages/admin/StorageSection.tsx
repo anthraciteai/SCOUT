@@ -45,7 +45,7 @@ export default function StorageSection({ a }: { a: AdminState }) {
         <button className={btn({ variant: "ghost" })} onClick={runDiff} disabled={busy !== null || running}>
           {busy === "diff" ? "Diffing…" : "Dry-run diff"}
         </button>
-        <button onClick={() => runSync(false)} disabled={busy !== null || running}>
+        <button className={btn()} onClick={() => runSync(false)} disabled={busy !== null || running}>
           {running ? "Syncing…" : "Run sync"}
         </button>
         <button

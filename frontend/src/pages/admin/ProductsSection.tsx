@@ -27,7 +27,7 @@ export default function ProductsSection({ a }: { a: AdminState }) {
         {products.length === 0 && <div className={empty}>No products yet.</div>}
       </div>
       <div style={{ marginTop: 10 }}>
-        <button onClick={saveProducts} disabled={savingProducts}>{savingProducts ? "Saving…" : "Save products"}</button>
+        <button className={btn()} onClick={saveProducts} disabled={savingProducts}>{savingProducts ? "Saving…" : "Save products"}</button>
       </div>
     </div>
   );

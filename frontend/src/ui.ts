@@ -101,6 +101,40 @@ export const matchBar =
 export const matchBarFill = "block h-full rounded-full bg-ember-grad";
 export const agentGrid = "grid grid-cols-1 gap-3 md:grid-cols-2";
 
+/** Compact bulleted list (replaces the old `.tight` CSS class). */
+export const tightList =
+  "m-0 flex list-disc flex-col gap-1 pl-5 text-[13px] leading-snug marker:text-faint";
+
+/** Requirement rows (replaces the old `.req-*` CSS classes). */
+export const reqList = "mt-2.5 flex flex-col gap-2";
+export const reqRow = "flex items-start gap-2.5 rounded-xl border border-hair bg-surface2/50 p-3";
+export const reqNeed = "text-[13.5px] font-semibold text-ink";
+export const reqEvi = "mt-1 text-[12.5px] leading-relaxed text-muted";
+export const reqMatch = "mt-1 text-[12.5px] font-medium leading-relaxed text-green";
+export function reqBadge(status?: string): string {
+  const tone =
+    status === "meets"
+      ? "border-green/40 bg-green/10 text-green"
+      : status === "partial"
+        ? "border-amber/40 bg-amber/10 text-amber"
+        : status === "gap"
+          ? "border-red/40 bg-red/10 text-red"
+          : "border-hairstrong text-muted";
+  return cx(
+    "inline-flex flex-none items-center justify-center rounded-full border px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide",
+    tone,
+  );
+}
+export function scoreBig(tone?: string): string {
+  return cx(
+    "text-[34px] font-extrabold leading-none tracking-tight",
+    tone === "green" && "text-green",
+    (tone === "yellow" || tone === "amber") && "text-amber",
+    tone === "red" && "text-red",
+    tone === "muted" && "text-muted",
+  );
+}
+
 export const stream =
   "max-h-[60vh] overflow-auto whitespace-pre-wrap break-words rounded-[10px] border border-hair bg-surface2 p-3.5 font-mono text-[13px] leading-normal";
 

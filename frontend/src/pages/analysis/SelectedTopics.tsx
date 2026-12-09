@@ -34,7 +34,7 @@ export default function SelectedTopics({ a }: { a: AnalysisState }) {
       })}
       {ids.length > 0 && (
         <div style={{ marginTop: 12 }}>
-          <button onClick={run} disabled={running}>
+          <button className={btn()} onClick={run} disabled={running}>
             {running ? "Analyzing…" : "Run Analysis"}
           </button>
         </div>

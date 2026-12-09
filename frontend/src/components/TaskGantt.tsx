@@ -1,4 +1,4 @@
-import { card, cx, pill, row, spinner, spread, textMeta } from "../ui";
+import { btn, card, cx, pill, row, spinner, spread, textMeta } from "../ui";
 import PlanGantt from "./task-gantt/PlanGantt";
 import ReadinessBar from "./task-gantt/ReadinessBar";
 import { useTaskGantt } from "./task-gantt/useTaskGantt";
@@ -37,6 +37,7 @@ export default function TaskGantt({
         </div>
         <div className={row} style={{ gap: 8 }}>
           <button
+            className={btn()}
             onClick={generate}
             disabled={!draftReady || busy}
             title={

@@ -1,4 +1,4 @@
-import { btn, collabOverlap, collabPanel, cx, kv, row, spread, tagCls, textMeta } from "../../ui";
+import { btn, collabOverlap, collabPanel, cx, kv, row, spread, tagCls, textMeta, tightList } from "../../ui";
 import type { CollabReport } from "../../types";
 import { nameOf } from "./helpers";
 import type { OrgDeskState } from "./useOrgDesk";
@@ -74,7 +74,7 @@ export default function OverlapPanel({
       {!!collab?.promote?.length && (
         <div style={{ marginTop: 10 }}>
           <div className={kv}>Collier — promote to shared/proposal.md</div>
-          <ul className="tight">
+          <ul className={tightList}>
             {collab.promote.map((p) => (
               <li key={p}>{p}</li>
             ))}
