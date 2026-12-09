@@ -53,3 +53,15 @@ Canonical: `strip_html`, `tokenize`, `dedupe`, `STOPWORDS`.
 - **Plain-text LLM stream response** (`proposals/_common.stream`) — thin FastAPI wrapper; revisit if a 2nd caller appears.
 - **Collab tokenizer** `collab.cards._tokens` / `_STOP` — token regex intentionally allows tool symbols (`+.#/-`) and a collab-specific stopword set, so it is NOT the same as `commons.tokenize`. 🧭 domain; keep local.
 - **Slugify** `routers/org/products._slug` (`re.sub("[^a-z0-9]+","-",...)`) — portable; watch for a 2nd caller (catalog/identity) before extracting to `commons.text.slugify`.
+
+## Frontend candidates (watchlist — NOT yet extracted)
+Found while splitting the big React components. A `frontend/src/lib/commons/`
+could hold the portable ones, but several are tied to DOM class strings that
+Playwright selects on, so migrate deliberately (one at a time, re-run E2E).
+- **`recClass` / `recColor`** (GO / LEAN GO / LEAN NO-GO / NO-GO → pill class or hex) — duplicated in `pages/analysis/helpers`, `pages/workspace/helpers`, `components/bid-brief/helpers`, `pages/topics/helpers`. Return shapes differ (class name vs hex), so unify as one map with two accessors.
+- **`timeAgo(iso)`** — identical in `components/past-reviews/helpers` and `pages/admin/helpers`. Clean portable extract.
+- **`scoreColor` / score→color thresholds** — `components/past-reviews/helpers`, `pages/topics/helpers` (`scoreTextCls`), analysis fit color. Thresholds vary slightly; reconcile before extracting.
+- **`stripHtml`** — `pages/topic-detail/helpers` and others; mirror of backend `commons.strip_html`. Portable.
+- **`fmtBytes`** — `pages/admin/helpers`; portable.
+- **Agent/persona/owner color maps** — `components/gantt` PERSONA_COLORS, `past-reviews` PERSONA_COLORS, `pages/analysis` AGENT_COLORS, `agentWorkspace` COLORS, `task-gantt` OWNER_COLORS. A shared palette module is the highest-value extract.
+- **`useJobPoll` reconnect pattern** — already single-sourced in `components/JobProgress`; keep as the canonical hook (no action).
