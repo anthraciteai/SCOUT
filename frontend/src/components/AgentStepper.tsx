@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { btn, card, cx, tagCls } from "../ui";
 import type { AgentResult, HewerResult, Topic } from "../types";
 import BidBrief from "./BidBrief";
@@ -32,6 +33,8 @@ export default function AgentStepper({
     meta, docs, headings, data, running, spec, scrollSlice, runOne, runAll,
   } = s;
 
+  const [showVoices, setShowVoices] = useState(false);
+
   const lift = selected === "Hewer" ? (data as HewerResult)?.heavy_lift : undefined;
   const accent = selected === "Hewer" && lift != null ? liftColor(lift) : COLORS[selected];
 
@@ -40,22 +43,48 @@ export default function AgentStepper({
       <BidBrief
         topicId={topicId}
         topicsMeta={meta}
-        onPick={(p) => setSelected(p as AgentName)}
+        onPick={(p) => {
+          setSelected(p as AgentName);
+          setShowVoices(true);
+        }}
       />
 
-      <div className="mt-6 mb-1 flex items-center justify-between gap-4 border-t border-hair pt-5">
-        <div>
-          <h3 className="m-0 text-[15px] font-bold text-ink">Or work it voice-by-voice</h3>
-          <p className="mt-1 mb-0 text-[12.5px] leading-relaxed text-muted">
-            Canari, Vein, and Davy each ask whether that product maps to this SBIR. They read the
-            topic and our products.md — not a branch-mission gate.
-          </p>
-        </div>
-        <button className={btn({ variant: 'ghost' })} onClick={runAll} disabled={runningAll || busy != null}>
-          {runningAll ? "Running all…" : "Run all in order"}
+      <div className="mt-6 flex items-center justify-between gap-4 border-t border-hair pt-5">
+        <button
+          type="button"
+          onClick={() => setShowVoices((v) => !v)}
+          className="flex items-start gap-2.5 text-left"
+          aria-expanded={showVoices}
+        >
+          <span
+            aria-hidden
+            className="mt-0.5 text-muted transition-transform duration-150"
+            style={{ transform: showVoices ? "rotate(90deg)" : "none" }}
+          >
+            ▸
+          </span>
+          <span>
+            <span className="block text-[15px] font-bold text-ink">Work it voice-by-voice</span>
+            <span className="mt-1 block max-w-xl text-[12.5px] leading-relaxed text-muted">
+              Optional — the brief above already picks a product. Expand to hear each voice against
+              the source: Canari, Vein, and Davy map a product to this SBIR; the team voices shape
+              how we&apos;d bid it.
+            </span>
+          </span>
         </button>
+        {showVoices && (
+          <button
+            className={btn({ variant: "ghost" })}
+            onClick={runAll}
+            disabled={runningAll || busy != null}
+          >
+            {runningAll ? "Running all…" : "Run all in order"}
+          </button>
+        )}
       </div>
 
+      {showVoices && (
+        <>
       {error && (
         <div className={cx(card, "mt-2 border-red text-ink")}>{error}</div>
       )}
@@ -250,6 +279,8 @@ export default function AgentStepper({
           </div>
         </div>
       </div>
+        </>
+      )}
 
       <ChatDrawer
         open={chatOpen}

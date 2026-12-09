@@ -1,5 +1,7 @@
 import { COLORS, type AgentName } from "../agentWorkspace";
 
+/** A clearly-clickable voice chip: colored dot + tinted fill + colored border.
+ *  Selected = solid fill in the voice color. `has` marks voices already run. */
 export default function AgentPill({
   name,
   on,
@@ -12,28 +14,43 @@ export default function AgentPill({
   onClick: () => void;
 }) {
   const color = COLORS[name];
-  const style: React.CSSProperties = on
-    ? {
-        background: color,
-        color: "#0a0b0d",
-        borderColor: color,
-        boxShadow: `0 10px 26px -12px ${color}, 0 0 0 1px ${color}`,
-      }
-    : has
-      ? { borderColor: `${color}80`, color, background: `${color}14` }
-      : {};
   return (
     <button
-      className={`${on ? "small" : "ghost small"} inline-flex items-center gap-1.5`}
-      style={style}
+      type="button"
       onClick={onClick}
+      aria-pressed={on}
+      className="group inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-[13px] font-semibold transition-all duration-150 hover:-translate-y-px"
+      style={
+        on
+          ? {
+              background: color,
+              color: "#0a0b0d",
+              borderColor: color,
+              boxShadow: `0 8px 22px -10px ${color}`,
+            }
+          : {
+              background: `${color}14`,
+              color: "#e8eaed",
+              borderColor: `${color}66`,
+            }
+      }
     >
+      <span
+        className="h-2 w-2 flex-none rounded-full"
+        style={{
+          background: on ? "#0a0b0d" : color,
+          boxShadow: on ? "none" : `0 0 6px ${color}`,
+        }}
+      />
       {name}
       {has && (
         <span
-          className="inline-block w-1.5 h-1.5 rounded-full"
-          style={{ background: on ? "#0a0b0d" : color, opacity: on ? 0.55 : 1 }}
-        />
+          className="text-[11px] font-bold leading-none"
+          style={{ color: on ? "#0a0b0d" : color, opacity: on ? 0.6 : 1 }}
+          title="Already run"
+        >
+          ✓
+        </span>
       )}
     </button>
   );

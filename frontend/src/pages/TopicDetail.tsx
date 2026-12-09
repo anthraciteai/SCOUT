@@ -20,12 +20,14 @@ export default function TopicDetail() {
       <TopicHeader d={d} />
       <BidStatusBar d={d} />
 
-      {/* The decision workspace: bid brief + per-voice drill-down */}
+      {/* The decision workspace: bid brief + collapsible per-voice drill-down */}
       <AgentStepper topic={topic} seed={run?.result?.agents} />
 
-      <FullCouncilCard d={d} />
+      {/* What the topic actually wants — read this to understand the SBIR */}
       <ObjectivesCard d={d} />
       <ProgramOfficeCard d={d} />
+
+      <FullCouncilCard d={d} />
       <SourceTabs d={d} />
     </div>
   );

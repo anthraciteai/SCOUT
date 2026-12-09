@@ -29,6 +29,9 @@ export default function TopicHeader({ d }: { d: TopicDetailState }) {
           )}
         </div>
         <div className={row} style={{ flexShrink: 0 }}>
+          <button className={btn({ size: "sm" })} onClick={() => navigate(`/work/${id}`)}>
+            Open workbench →
+          </button>
           <a className={btn({ variant: "ghost", size: "sm" })} href={TopicsApi.downloadUrl(id, "PDF")} target="_blank" rel="noreferrer">
             PDF
           </a>
