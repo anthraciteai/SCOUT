@@ -6,6 +6,7 @@ import type { AnalysisRun, TrackedTopic } from "../types";
 import { liftColor, liftLabel } from "../components/HewerCard";
 import GanttChart from "../components/GanttChart";
 import { useToast } from "../toast";
+import { recClass } from "../lib/commons/verdict";
 
 const OUTCOMES = ["", "pending", "awarded", "not_selected", "withdrawn"];
 
@@ -14,14 +15,6 @@ type Verdict = {
   heavy_lift?: number;
   recommendation?: string;
 };
-
-function recClass(rec?: string) {
-  const v = (rec || "").toUpperCase();
-  if (v === "GO" || v === "LEAN GO") return "green";
-  if (v === "LEAN NO-GO") return "yellow";
-  if (v === "NO-GO") return "red";
-  return "muted";
-}
 
 function metaOf(r: TrackedTopic) {
   return {

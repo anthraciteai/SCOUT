@@ -23,13 +23,7 @@ export function scoreTextCls(n: number) {
   return "text-muted";
 }
 
-export function recClass(rec?: string) {
-  const v = (rec || "").toUpperCase();
-  if (v === "GO" || v === "LEAN GO") return "green";
-  if (v === "LEAN NO-GO") return "yellow";
-  if (v === "NO-GO") return "red";
-  return "muted";
-}
+export { recClass } from "../../lib/commons/verdict";
 
 /** Most-recent council run per topic, from the (already newest-first) history. */
 export function latestByTopicFrom(history: AnalysisRun[]) {

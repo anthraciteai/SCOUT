@@ -64,10 +64,11 @@ since some helpers feed DOM class strings that Playwright selects on.
 | `commons/text.stripHtml` | `pages/topic-detail/helpers.stripHtml` + `components/agentWorkspace.stripHtml` (byte-identical) | ✅ both now re-export `commons/text` (import sites unchanged) |
 | `commons/format.fmtBytes` | `pages/admin/helpers.fmtBytes` | ✅ `admin/helpers` re-exports `commons/format` |
 | `components/agentWorkspace.COLORS` (agent palette) | `pages/analysis/helpers.AGENT_COLORS` (+`Vien` alias) · `components/AgentChat.AGENT_COLORS` | ✅ both reuse `COLORS`; analysis spreads `{...COLORS, Vien}` so resolved hexes are unchanged |
+| `commons/verdict.recClass` (GO/LEAN GO→green, LEAN NO-GO→yellow, NO-GO→red, else muted) | `pages/analysis/helpers` · `pages/topics/helpers` · `pages/workspace/helpers` · `pages/Tracker` (4 byte-identical copies) | ✅ all re-export/import `commons/verdict`; output unchanged (analysis's two-`if` form folded into the `||` form, same result) |
+| `commons/verdict.recColor` (verdict → hex) | `components/bid-brief/helpers` | ✅ bundled next to `recClass` in `commons/verdict`; single caller re-exports |
 
 ### Watchlist (NOT extracted — behavior/DOM risk or not actually identical)
 - **`timeAgo(iso)`** — 🧭 NOT a true duplicate: `past-reviews/helpers` uses `Math.round` + `"Xs ago"` + `toLocaleDateString`, while `admin/helpers` uses `Math.floor` + `"just now"`/`"Xd ago"` and `"—"` for null. Merging would change rendered text; keep both.
-- **`recClass` / `recColor`** (GO / LEAN GO / LEAN NO-GO / NO-GO) — duplicated in `pages/analysis/helpers`, `pages/workspace/helpers`, `components/bid-brief/helpers`, `pages/topics/helpers`, but return shapes differ (pill class name vs hex) and the class strings are Playwright-visible; reconcile as one map with two accessors before extracting.
-- **`scoreColor` / score→color thresholds** — `past-reviews/helpers`, `topics/helpers` (`scoreTextCls`), analysis fit color; thresholds vary slightly, reconcile first.
+- **`scoreColor` / `scoreTextCls` / `fitClass`** — each has a single caller (`past-reviews`, `topics`, `workspace` respectively) with different thresholds and return types (hex vs tailwind class vs pill class), so there is no actual duplication to resolve. Leave as-is.
 - **Persona / owner color maps** — `components/gantt` PERSONA_COLORS vs `past-reviews` PERSONA_COLORS use DIFFERENT hues for the same keys (blue/orange/purple vs ember/steel/green), so they are intentionally distinct; `task-gantt` OWNER_COLORS is unique. Do NOT merge.
 - **`useJobPoll` reconnect pattern** — already single-sourced in `components/JobProgress`; canonical hook, no action.

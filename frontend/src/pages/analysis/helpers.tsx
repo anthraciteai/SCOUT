@@ -6,14 +6,7 @@ import { COLORS } from "../../components/agentWorkspace";
 // spelling alias kept so an older run labelled "Vien" still resolves to ember.
 export const AGENT_COLORS: Record<string, string> = { ...COLORS, Vien: "#ff7a1a" };
 
-export function recClass(rec?: string) {
-  const v = (rec || "").toUpperCase();
-  if (v === "GO") return "green";
-  if (v === "LEAN GO") return "green";
-  if (v === "LEAN NO-GO") return "yellow";
-  if (v === "NO-GO") return "red";
-  return "muted";
-}
+export { recClass } from "../../lib/commons/verdict";
 
 export function List({ items }: { items?: unknown }) {
   if (!Array.isArray(items) || items.length === 0) return <span className={textMeta}>—</span>;
