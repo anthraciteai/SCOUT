@@ -1,4 +1,4 @@
-import { card, kv, pill, row, subtitle, tabs, tagCls, textMeta } from "../ui";
+import { card, cx, pill, row, subtitle, tabs, tab as tabBtn, tagCls, textMeta } from "../ui";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { TopicsApi } from "../api";
@@ -20,7 +20,7 @@ export default function Workspace() {
   const [tab, setTab] = useState<WorkspaceTab>("pdf");
 
   const intel = useIntel(id, tab);
-  const { topic, summary, fit, intel: cache, err, meta, title, code } = intel;
+  const { topic, summary, fit, err, meta, title, code } = intel;
   const draft = useDraft({ id, summary, fit, meta, setTab, toast });
 
   return (
@@ -58,54 +58,26 @@ export default function Workspace() {
         </Link>
       </div>
 
-      {cache && (
-        <div
-          className={card}
-          style={{ marginBottom: 12, padding: "10px 14px", background: "var(--panel-2)" }}
-        >
-          <div className={row} style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-            <span className={kv}>Cache</span>
-            <span className={pill(cache.text.cached ? "green" : "muted")}>
-              OCR {cache.text.cached ? `cached${cache.text.chars ? ` · ${cache.text.chars.toLocaleString()} chars` : ""}` : "not yet"}
-            </span>
-            <span className={pill(cache.summary.cached ? "green" : "yellow")}>
-              Summary {cache.summary.cached ? "shared · reuse for everyone" : "needs LLM"}
-            </span>
-            <span className={pill(cache.fit.cached ? "green" : "muted")}>
-              Fit {cache.fit.cached ? "yours · cached" : "not scored"}
-            </span>
-            <span className={textMeta} style={{ marginLeft: "auto" }}>
-              {cache.storage}
-              {cache.storage_endpoint ? ` · ${cache.storage_endpoint}` : " vault"} · model {cache.model}
-            </span>
-          </div>
-          <div className={textMeta} style={{ marginTop: 6 }}>
-            OCR + summary live under <code>sbirs/…/intel/</code> and are shared across users.
-            Fit is private. Seaweed/S3 uses the same keys when <code>STORAGE_ENDPOINT</code> is set.
-          </div>
-        </div>
-      )}
-
       <div className={tabs}>
-        <button className={`tab ${tab === "pdf" ? "active" : ""}`} onClick={() => setTab("pdf")}>
+        <button className={tabBtn(tab === "pdf")} onClick={() => setTab("pdf")}>
           PDF
         </button>
-        <button className={`tab ${tab === "summary" ? "active" : ""}`} onClick={() => setTab("summary")}>
+        <button className={tabBtn(tab === "summary")} onClick={() => setTab("summary")}>
           Summary
         </button>
-        <button className={`tab ${tab === "reader" ? "active" : ""}`} onClick={() => setTab("reader")}>
+        <button className={tabBtn(tab === "reader")} onClick={() => setTab("reader")}>
           Reader
         </button>
-        <button className={`tab ${tab === "fit" ? "active" : ""}`} onClick={() => setTab("fit")}>
+        <button className={cx("inline-flex items-center gap-1.5", tabBtn(tab === "fit"))} onClick={() => setTab("fit")}>
           Fit vs you
           {fit && (
             <span className={pill(fitClass(fit.overall_fit))}>{Math.round(fit.overall_fit)}</span>
           )}
         </button>
-        <button className={`tab ${tab === "write" ? "active" : ""}`} onClick={() => setTab("write")}>
+        <button className={tabBtn(tab === "write")} onClick={() => setTab("write")}>
           Write
         </button>
-        <button className={`tab ${tab === "source" ? "active" : ""}`} onClick={() => setTab("source")}>
+        <button className={tabBtn(tab === "source")} onClick={() => setTab("source")}>
           Source text
         </button>
       </div>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import {
+  CatalogApi,
   TopicIntelApi,
   TopicsApi,
   type IntelCacheStatus,
@@ -36,6 +37,9 @@ export function useIntel(id: string, tab: WorkspaceTab) {
   const [raw, setRaw] = useState<TopicText | null>(null);
   const [rawBusy, setRawBusy] = useState(false);
   const [intel, setIntel] = useState<IntelCacheStatus | null>(null);
+  // Catalog row (title/code) so a direct /work/:id link shows a real name
+  // instead of the raw topic hash when there's no DSIP detail title.
+  const [cat, setCat] = useState<{ title?: string; code?: string } | null>(null);
   const [err, setErr] = useState("");
 
   const meta = useMemo(() => (topic ? topicMeta(topic) : null), [topic]);
@@ -53,6 +57,9 @@ export function useIntel(id: string, tab: WorkspaceTab) {
         .then(setTopic)
         .catch(() => {});
     }
+    CatalogApi.topic(id)
+      .then((c) => c && setCat({ title: c.title ?? undefined, code: c.topic_code ?? undefined }))
+      .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
@@ -170,8 +177,8 @@ export function useIntel(id: string, tab: WorkspaceTab) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [summaryJob?.state]);
 
-  const title = meta?.title || topic?.topicTitle || topic?.title || id;
-  const code = meta?.topic_code || topic?.topicCode;
+  const title = meta?.title || topic?.topicTitle || topic?.title || cat?.title || id;
+  const code = meta?.topic_code || topic?.topicCode || cat?.code;
 
   return {
     topic, summary, setSummary, summaryBusy, fit, setFit, fitBusy,
