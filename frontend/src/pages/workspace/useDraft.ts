@@ -25,29 +25,102 @@ interface DraftDeps {
   toast: ReturnType<typeof useToast>;
 }
 
+// --- Local auto-save -------------------------------------------------------
+// The whole Write-tab working set is kept in the browser, keyed by topic, so a
+// refresh (or navigating away and back) never loses the draft, the huddle, or
+// the per-requirement answers. No server round-trip — this is the device's
+// scratch copy; "Save to Group desk" is still the explicit publish.
+interface DraftSnapshot {
+  draft: string;
+  pitch: string;
+  solicitationType: SolicitationType;
+  writerReply: string;
+  huddle: HuddleResult | null;
+  answers: Record<number, string>;
+  coach: Record<number, CoachResult>;
+  addedReqs: Record<number, boolean>;
+}
+const snapKey = (id: string) => `scout-wsdraft:${id}`;
+function loadSnapshot(id: string): Partial<DraftSnapshot> {
+  if (!id) return {};
+  try {
+    const raw = localStorage.getItem(snapKey(id));
+    return raw ? (JSON.parse(raw) as Partial<DraftSnapshot>) : {};
+  } catch {
+    return {};
+  }
+}
+
 /**
  * The Write tab: huddle talk-through, the guided deficiency workbench, the
  * Volume-2 draft and its live feedback. All of it is grounded in the caller's
  * own experience — nothing invents personnel.
  */
 export function useDraft({ id, summary, fit, meta, setTab, toast }: DraftDeps) {
-  const [draft, setDraft] = useState("");
+  // Hydrate once from this device's saved copy for this topic.
+  const boot = useRef<Partial<DraftSnapshot> | null>(null);
+  if (boot.current === null) boot.current = loadSnapshot(id);
+  const b = boot.current;
+
+  const [draft, setDraft] = useState(b.draft ?? "");
   const [feedback, setFeedback] = useState("");
   const [feedbackBusy, setFeedbackBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   // Talk-through huddle (challenge pitch → leverage roster → conditional gaps)
-  const [pitch, setPitch] = useState("");
-  const [solicitationType, setSolicitationType] = useState<SolicitationType>("CSO");
-  const [huddle, setHuddle] = useState<HuddleResult | null>(null);
+  const [pitch, setPitch] = useState(b.pitch ?? "");
+  const [solicitationType, setSolicitationType] = useState<SolicitationType>(b.solicitationType ?? "CSO");
+  const [huddle, setHuddle] = useState<HuddleResult | null>(b.huddle ?? null);
   const [huddleBusy, setHuddleBusy] = useState(false);
-  const [writerReply, setWriterReply] = useState("");
+  const [writerReply, setWriterReply] = useState(b.writerReply ?? "");
   const [huddleErr, setHuddleErr] = useState("");
   // Guided deficiency workbench (advisory coach, experience-grounded).
-  const [answers, setAnswers] = useState<Record<number, string>>({});
-  const [coach, setCoach] = useState<Record<number, CoachResult>>({});
+  const [answers, setAnswers] = useState<Record<number, string>>(b.answers ?? {});
+  const [coach, setCoach] = useState<Record<number, CoachResult>>(b.coach ?? {});
   const [coachBusy, setCoachBusy] = useState<Record<number, boolean>>({});
-  const [addedReqs, setAddedReqs] = useState<Record<number, boolean>>({});
+  const [addedReqs, setAddedReqs] = useState<Record<number, boolean>>(b.addedReqs ?? {});
+
+  // Re-hydrate when the topic changes without a remount (in-app navigation).
+  const loadedId = useRef(id);
+  const skipPersist = useRef(false);
+  useEffect(() => {
+    if (loadedId.current === id) return;
+    const s = loadSnapshot(id);
+    setDraft(s.draft ?? "");
+    setPitch(s.pitch ?? "");
+    setSolicitationType(s.solicitationType ?? "CSO");
+    setHuddle(s.huddle ?? null);
+    setWriterReply(s.writerReply ?? "");
+    setAnswers(s.answers ?? {});
+    setCoach(s.coach ?? {});
+    setAddedReqs(s.addedReqs ?? {});
+    loadedId.current = id;
+    skipPersist.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  // Auto-save the working set on every change (debounce-free; localStorage is
+  // cheap). Skipped for the one render right after a topic switch so we never
+  // write the previous topic's state under the new key.
+  useEffect(() => {
+    if (loadedId.current !== id) return;
+    if (skipPersist.current) {
+      skipPersist.current = false;
+      return;
+    }
+    const hasContent =
+      !!draft || !!pitch || !!writerReply || !!huddle ||
+      Object.keys(answers).length > 0 || Object.keys(addedReqs).length > 0;
+    if (!hasContent) return;
+    try {
+      const snap: DraftSnapshot = {
+        draft, pitch, solicitationType, writerReply, huddle, answers, coach, addedReqs,
+      };
+      localStorage.setItem(snapKey(id), JSON.stringify(snap));
+    } catch {
+      /* quota / disabled storage — fall back to in-memory only */
+    }
+  }, [id, draft, pitch, solicitationType, writerReply, huddle, answers, coach, addedReqs]);
 
   function seedDraft() {
     const code = meta?.topic_code || id;
