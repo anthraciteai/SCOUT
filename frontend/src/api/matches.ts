@@ -44,6 +44,8 @@ export interface RerankLlmModel {
   api: string;
   blurb: string;
   recommended?: boolean;
+  /** Provider family for grouping the Master picker (Anthropic, Amazon, …). */
+  family?: string;
 }
 
 export interface RerankOptions {

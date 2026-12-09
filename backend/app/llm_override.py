@@ -11,18 +11,61 @@ from .identity import Identity, can_master_override, has_role
 # Empty string / None → use env default (BEDROCK_MODEL_ID or OLLAMA_MODEL).
 _override_model: ContextVar[Optional[str]] = ContextVar("scout_llm_override_model", default=None)
 
-# Models Master may pick for re-rank. `api` tells the client how Bedrock is reached.
+# Models Master may pick for re-rank, for A/B evaluating ranked results across
+# providers. `api` tells the client how Bedrock is reached (Converse for most,
+# Mantle's OpenAI-compatible path for Gemma). `family` groups the picker.
+#
+# NOTE: Converse ids use cross-region inference profiles (us.* ) where AWS
+# requires them. Each still needs model access enabled in the Bedrock console
+# for this account/region; a disabled model simply errors at call time.
 MASTER_RERANK_MODELS: list[dict[str, Any]] = [
+    # --- Fast local-ish / gateway defaults ---------------------------------
     {
         "id": "google.gemma-4-31b",
         "label": "Gemma 4 31B",
+        "family": "Google",
         "api": "mantle",
         "blurb": "Strong JSON + creative sparks (Bedrock Mantle).",
         "recommended": True,
     },
     {
+        "id": "amazon.nova-lite-v1:0",
+        "label": "Nova Lite",
+        "family": "Amazon",
+        "api": "converse",
+        "blurb": "Cheap / fast Bedrock default.",
+        "recommended": False,
+    },
+    {
+        "id": "us.amazon.nova-pro-v1:0",
+        "label": "Nova Pro",
+        "family": "Amazon",
+        "api": "converse",
+        "blurb": "AWS-native flagship — strong value for scoring.",
+        "recommended": False,
+    },
+    # --- Anthropic (quality poles) -----------------------------------------
+    {
+        "id": "us.anthropic.claude-3-5-sonnet-20241022-v2:0",
+        "label": "Claude 3.5 Sonnet",
+        "family": "Anthropic",
+        "api": "converse",
+        "blurb": "Best reasoning + JSON discipline. Quality benchmark.",
+        "recommended": False,
+    },
+    {
+        "id": "us.anthropic.claude-3-5-haiku-20241022-v1:0",
+        "label": "Claude 3.5 Haiku",
+        "family": "Anthropic",
+        "api": "converse",
+        "blurb": "Fast, cheap Anthropic — great reason pass.",
+        "recommended": False,
+    },
+    # --- Open-weight families ----------------------------------------------
+    {
         "id": "openai.gpt-oss-120b-1:0",
         "label": "gpt-oss-120b",
+        "family": "OpenAI",
         "api": "converse",
         "blurb": "Open-weight 120B via Bedrock Converse.",
         "recommended": False,
@@ -30,15 +73,33 @@ MASTER_RERANK_MODELS: list[dict[str, Any]] = [
     {
         "id": "qwen.qwen3-32b-v1:0",
         "label": "Qwen3 32B",
+        "family": "Qwen",
         "api": "converse",
         "blurb": "Fast Bedrock Qwen; good reason pass.",
         "recommended": False,
     },
     {
-        "id": "amazon.nova-lite-v1:0",
-        "label": "Nova Lite",
+        "id": "us.meta.llama3-3-70b-instruct-v1:0",
+        "label": "Llama 3.3 70B",
+        "family": "Meta",
         "api": "converse",
-        "blurb": "Cheap / fast Bedrock default.",
+        "blurb": "Open-weight Meta instruct — solid all-rounder.",
+        "recommended": False,
+    },
+    {
+        "id": "mistral.mistral-large-2407-v1:0",
+        "label": "Mistral Large",
+        "family": "Mistral",
+        "api": "converse",
+        "blurb": "European model family — different scoring lens.",
+        "recommended": False,
+    },
+    {
+        "id": "us.deepseek.r1-v1:0",
+        "label": "DeepSeek-R1",
+        "family": "DeepSeek",
+        "api": "converse",
+        "blurb": "Reasoning-heavy — slower, deep rationale.",
         "recommended": False,
     },
 ]
