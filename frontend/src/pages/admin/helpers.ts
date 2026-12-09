@@ -26,17 +26,7 @@ export const STAGE_LABELS: Record<string, string> = {
   not_selected: "Not selected",
 };
 
-export function fmtBytes(n: number): string {
-  if (!n) return "0 B";
-  const u = ["B", "KB", "MB", "GB"];
-  let i = 0;
-  let v = n;
-  while (v >= 1024 && i < u.length - 1) {
-    v /= 1024;
-    i++;
-  }
-  return `${v.toFixed(v < 10 && i > 0 ? 1 : 0)} ${u[i]}`;
-}
+export { fmtBytes } from "../../lib/commons/format";
 
 export function timeAgo(iso: string | null): string {
   if (!iso) return "—";

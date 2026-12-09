@@ -130,10 +130,7 @@ export function productHeadings(md: string): string[] {
     .slice(0, 8);
 }
 
-export function stripHtml(s?: string): string {
-  if (!s) return "";
-  return s.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-}
+export { stripHtml } from "../lib/commons/text";
 
 /**
  * Coerce ANY value a local model might emit into a safe React child string.
