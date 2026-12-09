@@ -112,6 +112,25 @@ export function useIntel(id: string, tab: WorkspaceTab) {
     }
   }
 
+  // Prefill from the vault the moment we learn what's cached — no model calls.
+  // `intel` is the cheap cache map; summarize()/text() return the stored copy
+  // when it exists, and fitCached() reads the caller's score. This is what
+  // makes the Summary / Fit / Reader / Source tabs show instantly instead of
+  // offering a "generate" button for work that's already been done.
+  useEffect(() => {
+    if (!intel) return;
+    if (intel.summary?.cached && !summary && !summaryBusy) {
+      TopicIntelApi.summarize(id).then(setSummary).catch(() => {});
+    }
+    if (intel.fit?.cached && !fit && !fitBusy) {
+      TopicIntelApi.fitCached(id).then((f) => f && setFit(f)).catch(() => {});
+    }
+    if (intel.text?.cached && !raw && !rawBusy) {
+      TopicIntelApi.text(id).then(setRaw).catch(() => {});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [intel]);
+
   // The reader needs both the summary (for requirements + evidence) and the
   // full OCR text; pull the text lazily the first time the tab is opened.
   useEffect(() => {

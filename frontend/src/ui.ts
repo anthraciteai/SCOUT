@@ -153,6 +153,20 @@ export function tab(active?: boolean): string {
   );
 }
 
+/** Segmented control (sleek pill group) — used for the workspace tab bar. */
+export const segBar =
+  "mb-4 inline-flex flex-wrap gap-1 rounded-2xl border border-hair bg-surface2/60 p-1";
+export function segTab(active?: boolean): string {
+  return cx(
+    "inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[13px] font-semibold transition-all hover:translate-y-0",
+    active
+      ? "border border-hairstrong bg-card-grad text-ink shadow-[0_6px_18px_-12px_rgba(0,0,0,0.9)]"
+      : "border border-transparent bg-transparent text-muted shadow-none hover:bg-white/[0.05] hover:text-ink",
+  );
+}
+/** Small cache dot shown on a tab when stored content is ready (no re-gen). */
+export const cacheDot = "h-1.5 w-1.5 rounded-full bg-ember shadow-[0_0_6px_var(--color-ember)]";
+
 export const chatScrim = "fixed inset-0 z-[60] animate-fade-in bg-black/40";
 export const chatDrawer =
   "fixed top-0 right-0 z-[61] flex h-screen w-[min(460px,94vw)] flex-col animate-drawer-in border-l-[3px] border-l-ember bg-surface shadow-drawer";

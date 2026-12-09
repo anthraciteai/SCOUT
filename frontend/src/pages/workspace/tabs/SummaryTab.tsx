@@ -3,6 +3,7 @@ import {
   row, spread, spinner, tagCls, textMeta, tightList,
 } from "../../../ui";
 import JobProgress from "../../../components/JobProgress";
+import { sameText } from "../helpers";
 import type { WsIntel } from "../useIntel";
 
 export default function SummaryTab({ intel, onSeed }: { intel: WsIntel; onSeed: () => void }) {
@@ -90,7 +91,9 @@ export default function SummaryTab({ intel, onSeed }: { intel: WsIntel; onSeed: 
                   <span className={reqBadge()}>{i + 1}</span>
                   <div className="min-w-0 flex-1">
                     <div className={reqNeed}>{r.need}</div>
-                    {r.evidence && <div className={reqEvi}>{r.evidence}</div>}
+                    {r.evidence && !sameText(r.evidence, r.need) && (
+                      <div className={reqEvi}>{r.evidence}</div>
+                    )}
                   </div>
                 </div>
               ))}

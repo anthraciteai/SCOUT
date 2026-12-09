@@ -26,12 +26,12 @@ export default function ReaderTab({ intel }: { intel: WsIntel }) {
               Fit heat-map: the source text is highlighted by how you stack up —{" "}
               <span style={{ color: "var(--green)" }}>green = you meet it</span>,{" "}
               <span style={{ color: "var(--yellow)" }}>amber = partial</span>,{" "}
-              <span style={{ color: "var(--red)" }}>red = gap</span>. Hover any
-              highlight to see which requirement it is and why.
+              <span style={{ color: "var(--red)" }}>red = gap</span>. Click any
+              requirement or highlight to pin it and jump to its match.
             </p>
           ) : (
             <p className={textMeta} style={{ marginTop: 0 }}>
-              Hover a requirement to find its source sentence — or hover the highlighted
+              Click a requirement to find its source sentence — or click the highlighted
               text to see which requirement it drove.{" "}
               <button className={btn({ variant: 'ghost', size: 'sm' })} onClick={() => doFit(false)} disabled={fitBusy}>
                 Score fit vs you
