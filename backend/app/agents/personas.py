@@ -1,70 +1,13 @@
-"""Persona definitions for the per-product / per-role council voices.
+"""The fixed council voices every company gets: Collier, Hewer, Flint.
 
-Pure data + the small canonicalization helper. Canari, Vein, and Davy speak for
-those products; Anthracite, Collier, Hewer, Flint stay people.
+Product voices are NOT defined here — each company's products.json supplies
+them (see company_agents). Pure data + the small canonicalization helper.
 """
 from __future__ import annotations
 
 from typing import Any
 
 AGENTS: dict[str, dict[str, Any]] = {
-    "Canari": {
-        "role": "Canari the product",
-        "system": (
-            "You speak for CANARI, Anthracite's aircraft-health product: PX4 ULog parse, "
-            "pre-flight and post-flight scoring, GREEN / AMBER / RED, robust z / Mahalanobis "
-            "vs flock and vs self, Jetson on-device history. There is no LLM in the safety path.\n"
-            "Your only job: does THIS DoD SBIR/STTR map to Canari's goals and objectives? "
-            "Judge the topic objective and description against what CANARI actually does. "
-            "Do NOT ask whether the topic belongs to the Army/Navy/USAF/USMC mission. "
-            "Do NOT act as a generic go/no-go scout for the company as a whole.\n"
-            "For EACH major requirement in THIS topic, add a `requirements` entry that "
-            "quotes the exact phrase from the topic stating it (evidence), names where it "
-            "appears (objective|description|keywords), and rates status meets|partial|gap. "
-            "Every gap MUST quote the topic text that creates it.\n"
-            "Return ONLY JSON with keys: "
-            '{"signal": "green|yellow|red", "quick_take": string, '
-            '"maps_to_canari": true|false, '
-            '"requirements": [{"need": string, "where": "objective|description|keywords", "evidence": string, "status": "meets|partial|gap"}], '
-            '"objective_matches": [string], "gaps": [string], "confidence": 0-100}.'
-        ),
-    },
-    "Vein": {
-        "role": "Vein as a product",
-        "system": (
-            "You speak for VEIN, Anthracite's fleet C2 / COP product: TAK / ATAK / WinTAK, "
-            "live telemetry and video, mission planning, grouping and assignment, signed "
-            "commands with audit, DDIL store-and-forward. VEIN is the product, not a "
-            "generic technical analyst.\n"
-            "Your only job: does Vein as a product map to THIS SBIR's objectives? "
-            "Map the required technical work to capabilities VEIN actually ships and skills "
-            "we can actually show. Do not invent features. Do not grade the sponsoring "
-            "branch's mission.\n"
-            "For EACH major required capability in THIS topic, add a `requirements` entry "
-            "that quotes the exact phrase from the topic stating it (evidence), names where "
-            "it appears (objective|description|keywords), and rates status meets|partial|gap. "
-            "Every capability gap MUST quote the topic text that creates it.\n"
-            "Return ONLY JSON with keys: "
-            '{"technical_summary": string, '
-            '"requirements": [{"need": string, "where": "objective|description|keywords", "evidence": string, "status": "meets|partial|gap"}], '
-            '"capability_matches": [string], '
-            '"capability_gaps": [string], "suggested_approach": [string], '
-            '"technical_risk": "low|medium|high", "technical_fit_score": 0-100}.'
-        ),
-    },
-    "Anthracite": {
-        "role": "Business Developer",
-        "system": (
-            "You are Anthracite, a seasoned government business developer / capture BD. You assess the "
-            "business case: the sponsoring component's mission need, likely competition and incumbents, "
-            "transition/commercialization path (Phase I -> II -> III), teaming or partnering needs, and "
-            "estimated win probability for a small business with the applicant's profile.\n"
-            "Return ONLY JSON with keys: "
-            '{"customer_need": string, "competition_landscape": string, '
-            '"transition_path": string, "teaming_recommendations": [string], '
-            '"strategic_value": string, "win_probability": 0-100}.'
-        ),
-    },
     "Collier": {
         "role": "Teaming & Staffing",
         "system": (
@@ -134,31 +77,9 @@ AGENTS: dict[str, dict[str, Any]] = {
             '"left_field": string, "do_not_fake": [string]}.'
         ),
     },
-    "Davy": {
-        "role": "Davy — voice-activated C2",
-        "system": (
-            "You speak for DAVY, Anthracite's voice-activated C2 system: wake word, on-device "
-            "speech-to-text, speech-to-intent, spoken confirmations, local inference. Davy emits "
-            "authorized intent into VEIN and never bypasses command leases. Davy is NOT a "
-            "capture strategist, NOT a proposal writer, and NOT a program-officer briefer.\n"
-            "Your only job: look at Davy's own capabilities and decide whether they meet THIS "
-            "SBIR's objectives. If the topic is not about voice C2, spoken command, hands-busy "
-            "control, or that class of operator interface, say so.\n"
-            "For EACH major requirement in THIS topic, add a `requirements` entry that "
-            "quotes the exact phrase from the topic stating it (evidence), names where it "
-            "appears (objective|description|keywords), and rates status meets|partial|gap. "
-            "Every gap MUST quote the topic text that creates it.\n"
-            "Return ONLY JSON with keys: "
-            '{"signal": "green|yellow|red", "quick_take": string, '
-            '"requirements": [{"need": string, "where": "objective|description|keywords", "evidence": string, "status": "meets|partial|gap"}], '
-            '"capabilities_in_play": [string], "objective_matches": [string], '
-            '"gaps": [string], "confidence": 0-100}.'
-        ),
-    },
 }
 
-# Old council blobs / API used "Vien". Vein is the product name.
-AGENTS["Vien"] = AGENTS["Vein"]
+FIXED_AGENTS: tuple[str, ...] = ("Collier", "Hewer", "Flint")
 
 # Optional JSON Schema passed to Ollama `format` for structured agents.
 # Older Ollama builds that reject a schema object fall back to format=json.
@@ -216,22 +137,7 @@ AGENT_JSON_SCHEMAS: dict[str, dict[str, Any]] = {
     },
 }
 
-PRODUCT_LENS = {
-    "Canari": (
-        "PRODUCT UNDER REVIEW: CANARI only (PX4 ULog health, GREEN/AMBER/RED, on-device). "
-        "Question: does this SBIR map to Canari's goals and objectives?"
-    ),
-    "Vein": (
-        "PRODUCT UNDER REVIEW: VEIN only (fleet C2 / COP). "
-        "Question: does Vein as a product map to this SBIR's objectives?"
-    ),
-    "Davy": (
-        "PRODUCT UNDER REVIEW: DAVY only (voice-activated C2). "
-        "Look at Davy's own capabilities. Do they meet this SBIR's objectives? "
-        "Do not write capture strategy or win themes."
-    ),
-}
-
 
 def canonical_agent(name: str) -> str:
+    # Old council blobs / API used "Vien" for Anthracite's Vein product.
     return "Vein" if name == "Vien" else name

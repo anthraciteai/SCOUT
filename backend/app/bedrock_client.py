@@ -16,13 +16,25 @@ from .config import settings
 _client = None
 
 
-def model_id() -> str:
+def model_id(light: bool = False) -> str:
     from .llm_override import get_override_model
 
     override = get_override_model()
     if override:
         return override
+    if light and (settings.bedrock_light_model_id or "").strip():
+        return settings.bedrock_light_model_id.strip()
     return settings.bedrock_model_id
+
+
+# Flipped off the first time a model rejects the reasoning_effort field.
+_reasoning_field_ok = True
+
+
+def _record_usage(mid: str, input_tokens: int, output_tokens: int) -> None:
+    from .usage_meter import record_tokens
+
+    record_tokens(mid, int(input_tokens or 0), int(output_tokens or 0))
 
 
 def _runtime():
@@ -34,7 +46,9 @@ def _runtime():
     return _client
 
 
-def _mantle_chat_completions(messages: list[dict], *, temperature: float, json_mode: bool, mid: str) -> str:
+def _mantle_chat_completions(
+    messages: list[dict], *, temperature: float, json_mode: bool, mid: str, max_tokens: Optional[int] = None
+) -> str:
     """Gemma 4 (+ other Mantle-only ids) via OpenAI-compatible chat completions + SigV4."""
     import boto3
     from botocore.auth import SigV4Auth
@@ -52,7 +66,7 @@ def _mantle_chat_completions(messages: list[dict], *, temperature: float, json_m
     payload: dict = {
         "model": mid,
         "temperature": float(temperature),
-        "max_tokens": _max_tokens_for(mid),
+        "max_tokens": _max_tokens_for(mid, max_tokens),
         "messages": oai_msgs,
     }
     # Gemma often returns `{}` when response_format is forced; rely on the system
@@ -93,14 +107,20 @@ def _mantle_chat_completions(messages: list[dict], *, temperature: float, json_m
         else:
             raise RuntimeError(f"Bedrock Mantle HTTP {e.code}: {detail}") from e
 
+    usage = raw.get("usage") or {}
+    _record_usage(mid, usage.get("prompt_tokens") or 0, usage.get("completion_tokens") or 0)
     choice = (raw.get("choices") or [{}])[0]
     text = ((choice.get("message") or {}).get("content")) or ""
     return strip_json_fence(text) if json_mode else text
 
 
-def _max_tokens_for(mid: str) -> int:
+def _max_tokens_for(mid: str, requested: Optional[int] = None) -> int:
     configured = int(settings.ollama_num_predict or 2048)
     low = (mid or "").lower()
+    if requested:
+        # Reasoning models spend part of the budget thinking before the answer.
+        headroom = 1024 if "gpt-oss" in low or "deepseek" in low else 0
+        return min(8192, int(requested) + headroom)
     if "gpt-oss" in low:
         return max(configured, 8192)
     if "claude" in low or "opus" in low:
@@ -147,14 +167,11 @@ def strip_json_fence(text: str) -> str:
     return cleaned.strip()
 
 
-def _max_tokens() -> int:
-    """gpt-oss burns tokens on reasoning before answer text — keep headroom."""
-    return _max_tokens_for(model_id())
-
-
 def _content_text(parts: list) -> str:
-    """Join assistant text blocks; tolerate SDK-unknown reasoning members."""
+    """The assistant's answer text. Reasoning blocks are only a fallback for
+    when a model put its whole reply there (no answer block at all)."""
     chunks: list[str] = []
+    reasoning: list[str] = []
     for p in parts or []:
         if not isinstance(p, dict):
             continue
@@ -165,68 +182,128 @@ def _content_text(parts: list) -> str:
         rc = p.get("reasoningContent") or p.get("reasoningText")
         if isinstance(rc, dict):
             if rc.get("text"):
-                chunks.append(str(rc["text"]))
+                reasoning.append(str(rc["text"]))
             elif isinstance(rc.get("reasoningText"), dict) and rc["reasoningText"].get("text"):
-                chunks.append(str(rc["reasoningText"]["text"]))
-            elif rc.get("text") is None and "text" in (rc.get("reasoningText") or {}):
-                chunks.append(str(rc["reasoningText"]["text"]))
-        unknown = p.get("SDK_UNKNOWN_MEMBER")
-        if isinstance(unknown, dict) and unknown.get("name") == "reasoningContent":
-            # Boto3 too old to decode — ignore; answer usually follows as text
-            continue
-    return "".join(chunks)
+                reasoning.append(str(rc["reasoningText"]["text"]))
+        # SDK_UNKNOWN_MEMBER reasoningContent: boto3 too old to decode — ignore.
+    return "".join(chunks) if chunks else "".join(reasoning)
 
 
-def _converse_kwargs(messages: list[dict], *, temperature: float, json_mode: bool) -> dict:
+def _is_reasoning_model(mid: str) -> bool:
+    return "gpt-oss" in (mid or "").lower()
+
+
+def _converse_kwargs(
+    messages: list[dict],
+    *,
+    temperature: float,
+    json_mode: bool,
+    mid: str,
+    max_tokens: Optional[int] = None,
+    light: bool = False,
+) -> dict:
     system, turns = to_converse(messages, json_mode=json_mode)
     body: dict = {
-        "modelId": model_id(),
+        "modelId": mid,
         "messages": turns,
         "inferenceConfig": {
-            "maxTokens": _max_tokens(),
+            "maxTokens": _max_tokens_for(mid, max_tokens),
             "temperature": float(temperature),
         },
     }
     if system:
         body["system"] = system
+    if light and _reasoning_field_ok and _is_reasoning_model(mid):
+        # Light jobs (tags, reasons, summaries) don't need long hidden reasoning.
+        body["additionalModelRequestFields"] = {"reasoning_effort": "low"}
     return body
 
 
-def _complete_sync(messages: list[dict], *, temperature: float, json_mode: bool) -> str:
+def _call_with_reasoning_fallback(fn, kwargs: dict):
+    """Retry once without reasoning_effort if this model/region rejects it."""
+    global _reasoning_field_ok
+    try:
+        return fn(**kwargs)
+    except Exception as e:
+        if "additionalModelRequestFields" not in kwargs or "ValidationException" not in type(e).__name__ + str(e):
+            raise
+        _reasoning_field_ok = False
+        kwargs = {k: v for k, v in kwargs.items() if k != "additionalModelRequestFields"}
+        return fn(**kwargs)
+
+
+def _complete_sync(
+    messages: list[dict],
+    *,
+    temperature: float,
+    json_mode: bool,
+    max_tokens: Optional[int] = None,
+    light: bool = False,
+) -> str:
     from .llm_override import is_mantle_model
 
-    mid = model_id()
+    mid = model_id(light)
     if is_mantle_model(mid):
         return _mantle_chat_completions(
             messages,
             temperature=temperature,
             json_mode=json_mode,
             mid=mid,
+            max_tokens=max_tokens,
         )
-    resp = _runtime().converse(**_converse_kwargs(messages, temperature=temperature, json_mode=json_mode))
+    kwargs = _converse_kwargs(
+        messages, temperature=temperature, json_mode=json_mode, mid=mid, max_tokens=max_tokens, light=light
+    )
+    resp = _call_with_reasoning_fallback(_runtime().converse, kwargs)
+    usage = resp.get("usage") or {}
+    _record_usage(mid, usage.get("inputTokens") or 0, usage.get("outputTokens") or 0)
     parts = resp.get("output", {}).get("message", {}).get("content") or []
     text = _content_text(parts)
     return strip_json_fence(text) if json_mode else text
 
 
-async def complete(messages: list[dict], *, temperature: float = 0.3, json_mode: bool = False) -> str:
-    return await asyncio.to_thread(_complete_sync, messages, temperature=temperature, json_mode=json_mode)
+async def complete(
+    messages: list[dict],
+    *,
+    temperature: float = 0.3,
+    json_mode: bool = False,
+    max_tokens: Optional[int] = None,
+    light: bool = False,
+) -> str:
+    return await asyncio.to_thread(
+        _complete_sync,
+        messages,
+        temperature=temperature,
+        json_mode=json_mode,
+        max_tokens=max_tokens,
+        light=light,
+    )
 
 
-async def stream(messages: list[dict], *, temperature: float = 0.4) -> AsyncGenerator[str, None]:
+async def stream(
+    messages: list[dict],
+    *,
+    temperature: float = 0.4,
+    max_tokens: Optional[int] = None,
+) -> AsyncGenerator[str, None]:
+    mid = model_id()
+
     def _open():
-        return _runtime().converse_stream(
-            **_converse_kwargs(messages, temperature=temperature, json_mode=False)
-        )
+        kwargs = _converse_kwargs(messages, temperature=temperature, json_mode=False, mid=mid, max_tokens=max_tokens)
+        return _call_with_reasoning_fallback(_runtime().converse_stream, kwargs)
 
     resp = await asyncio.to_thread(_open)
     events = resp.get("stream")
     queue: asyncio.Queue = asyncio.Queue()
     loop = asyncio.get_running_loop()
+    usage: dict = {}
 
     def _pump() -> None:
         try:
             for event in events or []:
+                meta = event.get("metadata")
+                if isinstance(meta, dict) and isinstance(meta.get("usage"), dict):
+                    usage.update(meta["usage"])
                 delta = (event.get("contentBlockDelta") or {}).get("delta") or {}
                 text = delta.get("text")
                 if text:
@@ -240,6 +317,8 @@ async def stream(messages: list[dict], *, temperature: float = 0.4) -> AsyncGene
         if item is None:
             break
         yield item
+    # Recorded here, not in the pump thread, so the caller's identity/op context applies.
+    _record_usage(mid, usage.get("inputTokens") or 0, usage.get("outputTokens") or 0)
 
 
 def _embed_sync(text: str) -> Optional[list[float]]:
@@ -250,6 +329,7 @@ def _embed_sync(text: str) -> Optional[list[float]]:
     resp = _runtime().invoke_model(modelId=model, body=payload, contentType="application/json", accept="application/json")
     raw = resp["body"].read()
     data = json.loads(raw)
+    _record_usage(model, data.get("inputTextTokenCount") or 0, 0)
     vec = data.get("embedding")
     if isinstance(vec, list) and vec:
         return [float(x) for x in vec]

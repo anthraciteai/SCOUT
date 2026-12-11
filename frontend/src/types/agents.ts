@@ -10,6 +10,11 @@ export interface CouncilResult {
   top_strengths?: string[];
   top_risks?: string[];
   decision_summary?: string;
+  best_product?: string;
+  customer_need?: string;
+  competition_landscape?: string;
+  transition_path?: string;
+  win_probability?: number;
   [key: string]: unknown;
 }
 
@@ -47,10 +52,14 @@ export interface AnalysisRun {
     roles?: string[];
     reason?: string;
   };
+  /** A product this cached run used was edited or removed since. */
+  products_changed?: boolean;
   result?: {
     agents: Record<string, AgentResult>;
     council: CouncilResult;
     model: string;
+    products_used?: string[];
+    product_scores?: Record<string, number>;
   };
 }
 
@@ -94,6 +103,9 @@ export interface TeamResponse {
 export interface AgentMeta {
   name: string;
   role: string;
+  kind?: "product" | "team";
+  id?: string;
+  enabled?: boolean;
 }
 
 export interface ChatMessage {

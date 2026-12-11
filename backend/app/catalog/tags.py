@@ -170,7 +170,7 @@ def _product_keywords(v, company_id: str) -> list[str]:
     products = stored.get("products") if isinstance(stored, dict) else stored
     out: list[str] = []
     for p in products or []:
-        if not isinstance(p, dict):
+        if not isinstance(p, dict) or p.get("enabled") is False:
             continue
         for k in p.get("keywords") or []:
             k = str(k).strip()

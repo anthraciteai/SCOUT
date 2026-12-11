@@ -11,6 +11,7 @@ import {
 import type { OrgCompany } from "../../types";
 import { useAuth } from "../../auth";
 import { useToast } from "../../toast";
+import { resetProductVoices } from "../../components/agentWorkspace";
 import { toDraft, type ProductDraft } from "./helpers";
 
 /** All Deployment-admin state + actions: metrics, users/Keycloak roster,
@@ -177,7 +178,8 @@ export function useAdmin() {
 
   const updateProduct = (i: number, patch: Partial<ProductDraft>) =>
     setProducts((ps) => ps.map((p, idx) => (idx === i ? { ...p, ...patch } : p)));
-  const addProduct = () => setProducts((ps) => [...ps, { name: "", summary: "", prompt: "", keywords: "" }]);
+  const addProduct = () =>
+    setProducts((ps) => [...ps, { name: "", summary: "", prompt: "", keywords: "", enabled: true }]);
   const removeProduct = (i: number) => setProducts((ps) => ps.filter((_, idx) => idx !== i));
 
   async function saveProducts() {
@@ -191,9 +193,11 @@ export function useAdmin() {
           summary: p.summary.trim(),
           prompt: p.prompt.trim(),
           keywords: p.keywords.split(",").map((k) => k.trim()).filter(Boolean),
+          enabled: p.enabled,
         }));
       const saved = await OrgApi.saveProductProfiles(payload);
       setProducts(saved.map(toDraft));
+      resetProductVoices();
       toast("Products saved — re-tagging in the background.");
     } catch (e: any) {
       toast(e?.response?.data?.detail || "Save failed", "error");

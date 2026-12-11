@@ -40,6 +40,7 @@ def _coerce_profiles(stored) -> Optional[list[dict]]:
                 "summary": str(p.get("summary") or "").strip(),
                 "prompt": str(p.get("prompt") or "").strip(),
                 "keywords": _clean_keywords(p.get("keywords")),
+                "enabled": p.get("enabled") is not False,
             }
         )
     return out
@@ -65,6 +66,7 @@ def _parse_products_md(md: str) -> list[dict]:
                 "summary": summary[:400],
                 "prompt": "",
                 "keywords": [],
+                "enabled": True,
             }
         )
     return out

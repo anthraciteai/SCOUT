@@ -1,6 +1,6 @@
 import { agentChat, agentChatFill, agentChatLog, btn, chatAvatar, chatBubble, chatBubbleMine, chatMeta, chatRow, chatRowMine, chatRowTheirs, chatTyping, chatWho, cx, row, spread, textMeta } from "../ui";
 import { useEffect, useRef, useState } from "react";
-import { COLORS } from "./agentWorkspace";
+import { COLORS, colorFor } from "./agentWorkspace";
 import { AnalysisApi } from "../api";
 import type { TopicMeta } from "../api";
 import type { AgentChatLog, ChatMessage } from "../types";
@@ -39,7 +39,7 @@ export default function AgentChat({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
-  const color = (AGENT_COLORS as Record<string, string>)[agent] || "var(--accent)";
+  const color = colorFor(agent);
 
   async function load() {
     try {

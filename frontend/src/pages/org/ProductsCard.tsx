@@ -9,10 +9,11 @@ export default function ProductsCard({ o }: { o: OrgState }) {
         <div>
           <h2 style={{ margin: 0 }}>Products</h2>
           <p className={textMeta} style={{ marginTop: 4, maxWidth: 680 }}>
-            Give each product a <strong>build prompt</strong> — what kind of SBIR/STTR work fits
-            it and what to look for — plus keywords. Scout folds these into matching so it finds
-            topics that fit <em>each</em> product. This is how a new org tunes Scout to its own
-            lineup.
+            Each product is its own agent. Give it a <strong>build prompt</strong> — what kind of
+            SBIR/STTR work fits it and how to judge fit — plus keywords. Scout uses these to match
+            topics, and the prompt becomes that product&apos;s instructions in the Council and bid
+            brief, where your best-matching products for a topic get a voice. Switch a product
+            off to keep it on file without matching or analyzing with it.
           </p>
         </div>
         <button className={btn({ size: 'sm' })} onClick={addProduct}>
@@ -41,6 +42,14 @@ export default function ProductsCard({ o }: { o: OrgState }) {
                 placeholder="Product name (e.g. VEIN)"
                 style={{ fontWeight: 700, flex: 1 }}
               />
+              <label className={textMeta} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <input
+                  type="checkbox"
+                  checked={p.enabled}
+                  onChange={(e) => updateProduct(i, { enabled: e.target.checked })}
+                />
+                active
+              </label>
               <button
                 className={btn({ variant: 'danger', size: 'sm' })}
                 onClick={() => removeProduct(i)}
@@ -56,7 +65,7 @@ export default function ProductsCard({ o }: { o: OrgState }) {
               style={{ width: "100%", marginTop: 8 }}
             />
             <label className={kv} style={{ display: "block", marginTop: 10 }}>
-              Build prompt
+              Build prompt (also this product agent&apos;s instructions)
             </label>
             <textarea
               rows={3}

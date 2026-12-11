@@ -101,7 +101,7 @@ async def extract_phrases(topic: dict[str, Any], full_text: str = "") -> dict[st
     # modernization priorities, phases, requirements and buried capability terms
     # that the DSIP objective/description JSON omits. Fall back to the JSON body.
     if len(body) >= 200:
-        src_block = f"FULL SOLICITATION TEXT (OCR of the official PDF):\n{body[:9000]}"
+        src_block = f"FULL SOLICITATION TEXT (OCR of the official PDF):\n{body[:6000]}"
     elif len(obj) + len(desc) >= 80:
         src_block = f"OBJECTIVE:\n{obj[:2500]}\n\nDESCRIPTION:\n{desc[:3500]}"
     else:
@@ -114,7 +114,7 @@ async def extract_phrases(topic: dict[str, Any], full_text: str = "") -> dict[st
         "Respond with ONLY the JSON described."
     )
     try:
-        out = await ollama_client.chat(TAG_SYSTEM, prompt, temperature=0.1, format_json=True)
+        out = await ollama_client.chat(TAG_SYSTEM, prompt, temperature=0.1, format_json=True, light=True)
         data = agents._safe_json(out)
         if not isinstance(data, dict) or data.get("raw"):
             return fallback_phrases(topic)

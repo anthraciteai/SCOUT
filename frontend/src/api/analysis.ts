@@ -31,7 +31,7 @@ export interface BidBrief {
   confidence?: number;
   completion_odds?: Record<string, number>;
   runners_up?: { product: string; note: string }[];
-  product_signals?: Record<string, { signal?: string; maps?: boolean; fit?: number }>;
+  product_signals?: Record<string, { signal?: string; fit?: number }>;
   raw?: string;
 }
 
@@ -42,6 +42,9 @@ export interface BidBriefResponse {
   model?: string;
   cached?: boolean;
   cached_at?: string;
+  products_used?: string[];
+  product_scores?: Record<string, number>;
+  products_changed?: boolean;
 }
 
 export const AnalysisApi = {

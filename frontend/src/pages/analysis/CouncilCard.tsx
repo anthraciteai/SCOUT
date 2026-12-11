@@ -55,6 +55,17 @@ export function CouncilCard({ run }: { run: AnalysisRun }) {
         </div>
       </div>
 
+      {run.products_changed && (
+        <div className={textMeta} style={{ color: "var(--yellow)", marginTop: 8 }}>
+          Your product descriptions changed since this Council ran. Re-run to weigh the current versions.
+        </div>
+      )}
+      {run.result?.products_used && run.result.products_used.length > 0 && (
+        <div className={textMeta} style={{ marginTop: 6 }}>
+          Products weighed: {run.result.products_used.join(", ")}
+        </div>
+      )}
+
       {council.decision_summary && (
         <p style={{ fontSize: 14, lineHeight: 1.6 }}>{council.decision_summary}</p>
       )}
@@ -72,6 +83,32 @@ export function CouncilCard({ run }: { run: AnalysisRun }) {
           <List items={council.top_risks} />
         </div>
       </div>
+
+      {(council.customer_need || council.transition_path || council.competition_landscape) && (
+        <div className={row} style={{ alignItems: "flex-start", gap: 24, marginTop: 8 }}>
+          {typeof council.customer_need === "string" && council.customer_need && (
+            <div className={grow}>
+              <div className={kv}>Customer need</div>
+              <div style={{ fontSize: 13 }}>{council.customer_need}</div>
+            </div>
+          )}
+          {typeof council.competition_landscape === "string" && council.competition_landscape && (
+            <div className={grow}>
+              <div className={kv}>Competition</div>
+              <div style={{ fontSize: 13 }}>{council.competition_landscape}</div>
+            </div>
+          )}
+          {typeof council.transition_path === "string" && council.transition_path && (
+            <div className={grow}>
+              <div className={kv}>
+                Transition path
+                {typeof council.win_probability === "number" && ` · ${council.win_probability}% win odds`}
+              </div>
+              <div style={{ fontSize: 13 }}>{council.transition_path}</div>
+            </div>
+          )}
+        </div>
+      )}
 
       {hewer && (
         <div

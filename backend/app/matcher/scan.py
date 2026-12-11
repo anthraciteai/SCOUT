@@ -157,7 +157,7 @@ async def run_scan(
         fingerprint=fingerprint,
         llm_model=llm_model or "",
     )
-    catalog_info["enrich_started"] = catalog.schedule_enrich_all()
+    catalog_info["enrich_started"] = catalog.schedule_enrich_all(throttle=True)
     catalog_info["enrich_running"] = catalog.enrich_running()
     rows = matches_for_llm(session, resume.id, llm_model)
     pub = {k: v for k, v in profile.items() if k != "_embedding"}

@@ -28,8 +28,12 @@ async def chat(
     think: Optional[bool] = None,
     json_schema: Optional[dict] = None,
     num_predict: Optional[int] = None,
+    light: bool = False,
 ) -> str:
-    """Non-streaming chat completion. Returns the assistant text."""
+    """Non-streaming chat completion. Returns the assistant text.
+
+    light=True marks a cheap job (tags, reasons, summaries): on Bedrock it goes
+    to BEDROCK_LIGHT_MODEL_ID with low reasoning effort."""
     return await chat_messages(
         [
             {"role": "system", "content": system},
@@ -41,6 +45,7 @@ async def chat(
         think=think,
         json_schema=json_schema,
         num_predict=num_predict,
+        light=light,
     )
 
 
@@ -52,6 +57,7 @@ async def chat_json(
     temperature: float = 0.3,
     json_schema: Optional[dict] = None,
     num_predict: Optional[int] = None,
+    light: bool = False,
 ) -> dict[str, Any]:
     """Structured completion → always a dict (model-independent).
 
@@ -66,6 +72,7 @@ async def chat_json(
         format_json=True,
         json_schema=json_schema,
         num_predict=num_predict,
+        light=light,
     )
     return extract_json_object(text)
 
@@ -79,6 +86,7 @@ async def chat_messages(
     think: Optional[bool] = None,
     json_schema: Optional[dict] = None,
     num_predict: Optional[int] = None,
+    light: bool = False,
 ) -> str:
     """Multi-turn chat. `messages` are Ollama {role, content} dicts."""
     mdl = None if _use_bedrock() else (model or await resolve_model())
@@ -86,7 +94,13 @@ async def chat_messages(
         if _use_bedrock():
             from .. import bedrock_client
 
-            return await bedrock_client.complete(messages, temperature=temperature, json_mode=format_json)
+            return await bedrock_client.complete(
+                messages,
+                temperature=temperature,
+                json_mode=format_json,
+                max_tokens=num_predict,
+                light=light,
+            )
         return await _chat_ollama(
             messages,
             model=mdl or await resolve_model(),
@@ -225,6 +239,7 @@ async def chat_final(
     temperature: float = 0.2,
     think: bool = False,
     num_predict: int = 700,
+    light: bool = False,
 ) -> str:
     """Return the answer text, not the hidden reasoning.
 
@@ -241,7 +256,9 @@ async def chat_final(
         if _use_bedrock():
             from .. import bedrock_client
 
-            return await bedrock_client.complete(messages, temperature=temperature, json_mode=False)
+            return await bedrock_client.complete(
+                messages, temperature=temperature, json_mode=False, max_tokens=num_predict, light=light
+            )
         parts: list[str] = []
         async for chunk in _stream_ollama(
             messages,

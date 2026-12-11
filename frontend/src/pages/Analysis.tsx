@@ -14,10 +14,10 @@ export default function Analysis() {
     <div>
       <h1>Council</h1>
       <p className={subtitle}>
-        Optional deep pass — <strong>Canari</strong>, <strong>Vein</strong>, and{" "}
-        <strong>Davy</strong> each map that product to the SBIR; then{" "}
-        <strong>Anthracite</strong>, <strong>Collier</strong>, <strong>Hewer</strong>,{" "}
-        <strong>Flint</strong>. Topics ranking does not run this automatically.
+        Optional deep pass — your best-matching products (up to 3) each map themselves to the
+        SBIR; then <strong>Collier</strong>, <strong>Hewer</strong>, and <strong>Flint</strong>,
+        and a chair gives one GO / No-Go with the business case. Topics ranking does not run this
+        automatically.
       </p>
 
       {a.hasResume === false && (

@@ -26,6 +26,7 @@ class ProductProfile(BaseModel):
     summary: str = ""   # one-liner: what it is
     prompt: str = ""    # the build prompt: what to look for / how to judge fit
     keywords: list[str] = []  # explicit terms that should pull topics toward this product
+    enabled: bool = True  # disabled products stay in the list but never sit on the council
 
 
 class ProductProfilesBody(BaseModel):

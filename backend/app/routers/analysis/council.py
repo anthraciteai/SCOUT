@@ -13,10 +13,10 @@ from ...db import get_session
 from ...identity import current_identity
 from ...models import AnalysisRun
 from ...resume_service import get_resume_text
-from ...usage_meter import record_event
+from ...usage_meter import metered, record_event
 from ...vault import get_vault
-from ._common import _from_cache, _merge_meta, _seed_chats, _serialize
-from .policy import _enforce_council_caps, _enforce_council_policy
+from ._common import _from_cache, _merge_meta, _seed_chats, _serialize, products_changed, topic_vector
+from .policy import _enforce_council_caps, _enforce_council_policy, plan_limits
 
 router = APIRouter(prefix="/api/analysis", tags=["analysis"])
 
@@ -28,6 +28,8 @@ class RunRequest(BaseModel):
     # Optional summary metadata keyed by topic_id: {topic_code, title, component,
     # program, topic_status, solicitation_title}. The details endpoint lacks these.
     topics_meta: Optional[dict[str, dict]] = None
+    # Extra company products to seat beyond the automatic top matches (name or id).
+    product_ids: Optional[list[str]] = None
 
 
 @router.post("/run")
@@ -37,8 +39,10 @@ async def run_analysis(req: RunRequest, session: Session = Depends(get_session))
 
     resume_id, resume_text = get_resume_text(session, req.resume_id)
     ident = current_identity()
+    cid = ident.company_id if ident else None
     policy = _enforce_council_policy(session, req, resume_id)
-    _enforce_council_caps(ident)
+    _enforce_council_caps(ident, topic_ids=req.topic_ids, force=req.force)
+    limits = plan_limits(cid)
     runs = []
 
     for topic_id in req.topic_ids:
@@ -69,13 +73,24 @@ async def run_analysis(req: RunRequest, session: Session = Depends(get_session))
                 cached = vault.cache_get(vault.user_path(topic_id, ident, "council.json"))
                 if not cached:
                     cached = vault.cache_get(vault.shared_path(topic_id, ident, "council.json"))
-                if cached and cached.get("result"):
+                used = set(((cached or {}).get("result") or {}).get("products_used") or [])
+                wants_more = any(p not in used for p in (req.product_ids or []))
+                if cached and cached.get("result") and not wants_more:
                     cached_payload = _from_cache(topic_id, topic, cached)
                     cached_payload["policy"] = policy
+                    cached_payload["products_changed"] = products_changed(cached["result"], cid)
                     runs.append(cached_payload)
                     continue
 
-        result = await agents.analyze_topic(topic, resume_text)
+        with metered("council_run"):
+            result = await agents.analyze_topic(
+                topic,
+                resume_text,
+                company_id=cid,
+                include=req.product_ids,
+                topic_vec=topic_vector(session, topic_id),
+                k=limits["max_product_agents_per_run"],
+            )
         if ident:
             record_event(
                 op="council_run",
@@ -83,7 +98,12 @@ async def run_analysis(req: RunRequest, session: Session = Depends(get_session))
                 user_id=ident.user_id,
                 topic_id=topic_id,
                 model=result.get("model", ""),
-                meta={"threshold": policy.get("threshold"), "override": policy.get("override", False)},
+                meta={
+                    "threshold": policy.get("threshold"),
+                    "override": policy.get("override", False),
+                    "forced": bool(req.force),
+                    "products": result.get("products_used") or [],
+                },
             )
         score, rec = agents.extract_score_and_rec(result.get("council", {}))
         heavy_lift = agents.extract_heavy_lift(result.get("agents", {}))
@@ -99,7 +119,7 @@ async def run_analysis(req: RunRequest, session: Session = Depends(get_session))
             )
             blob_sha = body.get("sha")
             cached_at = body.get("cached_at")
-            if not vault.exists(vault.shared_path(topic_id, ident, "council.json")):
+            if req.force or not vault.exists(vault.shared_path(topic_id, ident, "council.json")):
                 vault.cache_put(
                     vault.shared_path(topic_id, ident, "council.json"),
                     {

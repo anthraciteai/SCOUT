@@ -30,6 +30,59 @@ inference. Emits authorized intent into VEIN; never bypasses command leases.
 **SCOUT** — this tool. Rank open DSIP topics, optional council, group writing.
 """
 
+# Anthracite's council voices. Each becomes a product agent (company_agents);
+# other companies define their own in the Company page.
+PRODUCT_PROFILES = [
+    {
+        "id": "canari",
+        "name": "Canari",
+        "summary": "Aircraft-health product: PX4 ULog pre/post-flight scoring, GREEN / AMBER / RED.",
+        "prompt": (
+            "CANARI parses PX4 ULogs, scores pre-flight and post-flight health GREEN / AMBER / RED "
+            "with robust z / Mahalanobis vs flock and vs self, and keeps Jetson on-device history. "
+            "There is no LLM in the safety path. Judge whether the topic maps to Canari's goals and "
+            "objectives. Do NOT ask whether the topic belongs to the Army/Navy/USAF/USMC mission."
+        ),
+        "keywords": ["PX4", "ULog", "flight log", "vehicle health", "prognostics", "anomaly detection", "Jetson"],
+        "enabled": True,
+    },
+    {
+        "id": "vein",
+        "name": "Vein",
+        "summary": "Fleet C2 / COP: TAK / ATAK / WinTAK, live telemetry and video, signed commands.",
+        "prompt": (
+            "VEIN is the product, not a generic technical analyst: fleet C2 / common operating "
+            "picture, TAK / ATAK / WinTAK, live telemetry and video, mission planning, grouping and "
+            "assignment, signed commands with audit, DDIL store-and-forward. Map the required "
+            "technical work to capabilities VEIN actually ships and skills we can actually show."
+        ),
+        "keywords": ["TAK", "ATAK", "common operating picture", "C2", "mission planning", "DDIL", "telemetry"],
+        "enabled": True,
+    },
+    {
+        "id": "davy",
+        "name": "Davy",
+        "summary": "Voice-activated C2: wake word, on-device speech-to-intent, spoken confirmations.",
+        "prompt": (
+            "DAVY is a voice-activated C2 system: wake word, on-device speech-to-text, "
+            "speech-to-intent, spoken confirmations, local inference. It emits authorized intent "
+            "into VEIN and never bypasses command leases. Davy is NOT a capture strategist or a "
+            "proposal writer. If the topic is not about voice C2, spoken command, hands-busy "
+            "control, or that class of operator interface, say so."
+        ),
+        "keywords": ["voice", "speech", "speech-to-intent", "hands-free", "natural language command", "wake word"],
+        "enabled": True,
+    },
+    {
+        "id": "scout",
+        "name": "SCOUT",
+        "summary": "This tool: rank open DSIP topics, optional council, group writing.",
+        "prompt": "",
+        "keywords": [],
+        "enabled": False,
+    },
+]
+
 PEOPLE = [
     {
         "user_id": "ken",
@@ -140,6 +193,7 @@ def seed_org(vault: Vault) -> None:
 
     vault.write_text(f"companies/{COMPANY}/mission.txt", MISSION)
     vault.write_text(f"companies/{COMPANY}/products.md", _products_text())
+    _ensure_product_profiles(vault)
     _ensure_company_profile(vault, COMPANY, "verified")
     vault.write_text(f"groups/{COMPANY}/capture/members.txt", "ken\njake\nmatt\ndev\n")
     vault.write_text(f"groups/{COMPANY}/capture/sbir.txt", "")
@@ -170,6 +224,32 @@ def _maybe_fill_products(vault: Vault) -> None:
         vault.write_text(f"companies/{COMPANY}/products.md", _products_text())
     if not vault.read_text(f"companies/{COMPANY}/mission.txt").strip():
         vault.write_text(f"companies/{COMPANY}/mission.txt", MISSION)
+    _ensure_product_profiles(vault)
+
+
+def _ensure_product_profiles(vault: Vault) -> None:
+    """Seed products.json once; on later boots only fill blank prompts/keywords
+    on products whose names match, so edits made in the UI are never overwritten."""
+    key = f"companies/{COMPANY}/products.json"
+    stored = vault.read_json(key)
+    current = stored.get("products") if isinstance(stored, dict) else None
+    if not isinstance(current, list) or not current:
+        vault.write_json(key, {"products": PRODUCT_PROFILES})
+        return
+    seeds = {p["name"].lower(): p for p in PRODUCT_PROFILES}
+    changed = False
+    for p in current:
+        if not isinstance(p, dict):
+            continue
+        seed = seeds.get(str(p.get("name") or "").strip().lower())
+        if not seed:
+            continue
+        for field in ("prompt", "keywords", "summary"):
+            if not p.get(field) and seed.get(field):
+                p[field] = seed[field]
+                changed = True
+    if changed:
+        vault.write_json(key, {"products": current})
 
 
 def _ensure_company_profile(vault: Vault, company_id: str, status: str) -> None:
@@ -179,6 +259,7 @@ def _ensure_company_profile(vault: Vault, company_id: str, status: str) -> None:
     prof.setdefault("company_id", company_id)
     prof.setdefault("company_name", company_id)
     prof.setdefault("verification_status", status)
+    prof.setdefault("plan", "enterprise")
     if not prof.get("cage_code"):
         prof["cage_code"] = "TBD00"
     vault.write_json(key, prof)

@@ -31,6 +31,32 @@ def _merge_meta(topic: dict, meta: Optional[dict]) -> dict:
     return topic
 
 
+def products_changed(result: dict, company_id: Optional[str]) -> bool:
+    """True when a product the cached run used was edited or removed since."""
+    used = result.get("products_used")
+    if not isinstance(used, list) or not result.get("products_sha"):
+        return False  # pre-dynamic blobs: nothing to compare against
+    current = agents.load_products(company_id, include_disabled=True)
+    picked = [agents.find_product(current, n) for n in used]
+    if any(p is None for p in picked):
+        return True
+    return agents.products_sha(picked) != result.get("products_sha")
+
+
+def topic_vector(session, topic_id: str) -> Optional[list[float]]:
+    """The catalog's stored embedding for this topic (no model call)."""
+    from ...models import TopicIndex
+
+    row = session.get(TopicIndex, topic_id) if session is not None else None
+    if row is None or not row.embedding_json:
+        return None
+    try:
+        vec = json.loads(row.embedding_json)
+    except json.JSONDecodeError:
+        return None
+    return vec if isinstance(vec, list) and vec else None
+
+
 def _from_cache(topic_id: str, topic: dict, cached: dict) -> dict:
     result = cached.get("result") or {}
     council = result.get("council") or {}

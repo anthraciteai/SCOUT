@@ -1,6 +1,6 @@
 import { stream } from "../../ui";
 import type { AgentResult } from "../../types";
-import { COLORS, asList, type AgentName } from "../agentWorkspace";
+import { asList, colorFor } from "../agentWorkspace";
 import {
   CAVEAT_LABELS,
   PROSE_LABELS,
@@ -42,10 +42,12 @@ export default function SmartResult({ name, data }: { name: string; data: AgentR
     recommendation;
   const verdictColor =
     sig?.color ||
-    (mapsBool === true ? "#35d07f" : mapsBool === false ? "#e0704f" : COLORS[name as AgentName] || "#8a7bff");
+    (mapsBool === true ? "#35d07f" : mapsBool === false ? "#e0704f" : colorFor(name));
 
   const handled = new Set<string>([
     "_role",
+    "_kind",
+    "_product_id",
     "signal",
     "maps_to_canari",
     "recommendation",

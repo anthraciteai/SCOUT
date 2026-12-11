@@ -62,6 +62,7 @@ async def extract_profile(resume_text: str) -> dict[str, Any]:
             f"{text[:8000]}\n\nRespond with ONLY the JSON described in your instructions.",
             temperature=0.2,
             format_json=True,
+            light=True,
         )
         data = agents._safe_json(out)
         if data.get("raw") or not isinstance(data, dict):

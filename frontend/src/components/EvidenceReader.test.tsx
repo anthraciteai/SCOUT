@@ -19,6 +19,6 @@ describe("EvidenceReader", () => {
 
   it("flags requirements with no matching sentence", () => {
     render(<EvidenceReader text={text} requirements={requirements} />);
-    expect(screen.getByText(/no matching sentence found/i)).toBeInTheDocument();
+    expect(screen.getByText(/no matching sentence in the source/i)).toBeInTheDocument();
   });
 });

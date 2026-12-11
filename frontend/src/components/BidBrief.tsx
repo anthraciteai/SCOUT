@@ -1,6 +1,6 @@
 import { type TopicMeta } from "../api";
 import { btn } from "../ui";
-import { COLORS, ROLES, type AgentName } from "./agentWorkspace";
+import { colorFor, roleFor } from "./agentWorkspace";
 import JobProgress from "./JobProgress";
 import ProductOdds from "./bid-brief/ProductOdds";
 import TrlMeter from "./bid-brief/TrlMeter";
@@ -21,7 +21,7 @@ export default function BidBrief({
   const brief = resp?.brief;
   const product = brief?.recommended_product || "";
   const isProduct = product && product.toLowerCase() !== "none";
-  const color = isProduct ? COLORS[product as AgentName] || "#ff7a1a" : "#a3a9b4";
+  const color = isProduct ? colorFor(product) : "#a3a9b4";
 
   return (
     <div
@@ -64,9 +64,9 @@ export default function BidBrief({
 
       {!brief && !job && (
         <p className="mt-3 max-w-2xl text-[13px] leading-relaxed text-muted">
-          Runs all three product voices (Canari, Vein, Davy) plus a lift check, then picks the single
-          best product to bid this topic with, says why, lists the work to do, and scores where we
-          sit on TRL. One click instead of clicking each voice.
+          Picks your products that best match this topic (up to 3), runs each one&apos;s voice plus
+          a lift check, then names the single best product to bid with, says why, lists the work to
+          do, and scores where you sit on TRL. One click instead of clicking each voice.
         </p>
       )}
 
@@ -107,7 +107,7 @@ export default function BidBrief({
               <span className="text-[12px] text-muted">{brief.confidence}% confidence</span>
             )}
             {isProduct && (
-              <span className="text-[12px] text-faint">· {ROLES[product as AgentName]}</span>
+              <span className="text-[12px] text-faint">· {roleFor(product)}</span>
             )}
           </div>
 
@@ -184,9 +184,18 @@ export default function BidBrief({
             </div>
           )}
 
+          {resp?.products_changed && (
+            <div className="rounded-xl border border-amber/40 bg-amber/10 px-3 py-2 text-[12.5px] text-amber">
+              Your product descriptions changed since this brief ran. Re-run to weigh the current versions.
+            </div>
+          )}
+
           {resp?.model && (
             <div className="text-[11px] text-faint">
               {resp.cached ? "cached" : "fresh"} · {resp.model}
+              {resp.products_used && resp.products_used.length > 0 && (
+                <> · weighed {resp.products_used.join(", ")}</>
+              )}
             </div>
           )}
         </div>

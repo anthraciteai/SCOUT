@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     llm_provider: str = ""  # ollama | bedrock
     bedrock_region: str = ""
     bedrock_model_id: str = "amazon.nova-lite-v1:0"
+    # Cheap model for light jobs (tagging, match reasons, summaries, profile
+    # tags), e.g. amazon.nova-micro-v1:0. Empty = use BEDROCK_MODEL_ID.
+    bedrock_light_model_id: str = ""
     bedrock_embed_model_id: str = "amazon.titan-embed-text-v2:0"
     aws_region: str = "us-east-1"
 
@@ -44,7 +47,9 @@ class Settings(BaseSettings):
     llm_queue_timeout: float = 600.0
     catalog_page_size: int = 50
     catalog_max_pages: int = 40
-    catalog_enrich_per_pass: int = 0  # 0 = every open topic (LLM details pass)
+    catalog_enrich_per_pass: int = 150  # 0 = every open topic (LLM details pass)
+    # Post-scan enrichment runs at most this often; manual catalog refresh ignores it.
+    catalog_enrich_min_hours: float = 20.0
 
     # Storage
     database_url: str = "sqlite:////data/scout.db"
@@ -64,9 +69,12 @@ class Settings(BaseSettings):
     # Council policy
     council_min_score: float = 20.0
     council_gate_enabled: bool = True
-    # Optional spend guardrails for full council runs (0 disables).
-    council_daily_user_cap: int = 0
+    # Spend guardrails for full council runs (0 disables). The per-user daily
+    # cap is abuse protection; the real limit is the company's plan quota.
+    council_daily_user_cap: int = 25
     council_daily_company_cap: int = 0
+    # Plan for companies whose profile.json has no "plan" (starter | company | enterprise).
+    scout_default_plan: str = "enterprise"
     # disk = local files. s3 = Seaweed when STORAGE_ENDPOINT is set, real AWS S3 when it is empty.
     storage_backend: str = ""  # disk | s3
     storage_endpoint: str = ""  # http://seaweed:8333 for Seaweed; empty for AWS S3

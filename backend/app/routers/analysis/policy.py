@@ -1,4 +1,4 @@
-"""Council gating: match-score threshold, company verification, and daily caps."""
+"""Council gating: match-score threshold, company verification, plan quota, and daily caps."""
 from __future__ import annotations
 
 from typing import Optional
@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 from ...config import settings
 from ...identity import Identity, can_master_override, current_identity
 from ...models import OpportunityMatch
-from ...usage_meter import count_events
+from ...usage_meter import count_events, count_forced, count_month
 from ...vault import get_vault
 
 
@@ -83,9 +83,49 @@ def _enforce_council_policy(session: Session, req, resume_id: Optional[int]) -> 
     }
 
 
-def _enforce_council_caps(ident: Optional[Identity]) -> None:
+PLANS: dict[str, dict[str, int]] = {
+    # 0 = unlimited
+    "starter": {"council_monthly": 10, "max_product_agents_per_run": 3, "max_products": 3},
+    "company": {"council_monthly": 75, "max_product_agents_per_run": 3, "max_products": 10},
+    "enterprise": {"council_monthly": 0, "max_product_agents_per_run": 5, "max_products": 0},
+}
+FORCED_RERUNS_PER_TOPIC_PER_DAY = 1
+
+
+def plan_limits(company_id: Optional[str]) -> dict:
+    """The company's plan (profile.json "plan") and its limits."""
+    prof = {}
+    if company_id:
+        prof = get_vault().read_json(f"companies/{company_id}/profile.json") or {}
+    plan = str(prof.get("plan") or settings.scout_default_plan or "enterprise").strip().lower()
+    if plan not in PLANS:
+        plan = "enterprise"
+    return {"plan": plan, **PLANS[plan]}
+
+
+def _enforce_council_caps(
+    ident: Optional[Identity], *, topic_ids: Optional[list[str]] = None, force: bool = False
+) -> None:
     if not ident:
         return
+    limits = plan_limits(ident.company_id)
+    if limits["council_monthly"] > 0 and not can_master_override(ident):
+        used = count_month(op="council_run", company_id=ident.company_id)
+        if used >= limits["council_monthly"]:
+            raise HTTPException(
+                status_code=429,
+                detail=(
+                    f"Your {limits['plan']} plan includes {limits['council_monthly']} Council runs a "
+                    f"month and {used} are used. Cached results still open for free."
+                ),
+            )
+    if force and not can_master_override(ident):
+        for tid in topic_ids or []:
+            if count_forced(company_id=ident.company_id, topic_id=tid) >= FORCED_RERUNS_PER_TOPIC_PER_DAY:
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"Topic {tid} was already re-run today. Open the cached Council result instead.",
+                )
     if settings.council_daily_user_cap > 0:
         used = count_events(op="council_run", company_id=ident.company_id, user_id=ident.user_id)
         if used >= settings.council_daily_user_cap:

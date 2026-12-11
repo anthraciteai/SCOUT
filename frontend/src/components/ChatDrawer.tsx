@@ -1,7 +1,7 @@
 import { btn, chatDrawer, chatDrawerBody, chatDrawerHead, chatScrim } from "../ui";
 import { useEffect } from "react";
 import AgentChat from "./AgentChat";
-import { COLORS, ROLES, type AgentName } from "./agentWorkspace";
+import { colorFor, roleFor } from "./agentWorkspace";
 import type { TopicMeta } from "../api";
 
 /** Right-side, ChatGPT-style chat panel for one agent. History is loaded and
@@ -29,8 +29,8 @@ export default function ChatDrawer({
   }, [open, onClose]);
 
   if (!open) return null;
-  const color = COLORS[agent as AgentName] || "var(--accent)";
-  const role = ROLES[agent as AgentName] || "";
+  const color = colorFor(agent);
+  const role = roleFor(agent);
 
   return (
     <>

@@ -117,6 +117,7 @@ async def explain_match_reason(
         temperature=0.2,
         think=False,
         num_predict=1600,
+        light=True,
     )
     return parse_match_reason(out)
 

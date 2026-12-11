@@ -3,11 +3,13 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from ... import catalog
 from ...identity import Identity, get_identity
+from ...usage_meter import month_usage
 from ...vault import get_vault
+from ..analysis.policy import plan_limits
 from ._common import _assert_company
 from .products import (
     _coerce_profiles,
@@ -76,6 +78,19 @@ def put_products(body: TextBody, ident: Identity = Depends(get_identity)):
     return {"ok": True}
 
 
+@router.get("/company/usage")
+def company_usage(ident: Identity = Depends(get_identity), company_id: Optional[str] = None, month: Optional[str] = None):
+    """This month's plan, Council runs used, and LLM tokens / estimated USD."""
+    cid = _assert_company(ident, company_id)
+    usage = month_usage(cid, month)
+    limits = plan_limits(cid)
+    return {
+        **usage,
+        "plan": limits,
+        "council_runs": int(usage["ops"].get("council_run") or 0),
+    }
+
+
 @router.get("/company/product-profiles")
 def get_product_profiles(ident: Identity = Depends(get_identity), company_id: Optional[str] = None):
     """Structured per-product build-prompts. Migrates the legacy products.md on
@@ -113,7 +128,18 @@ def put_product_profiles(body: ProductProfilesBody, ident: Identity = Depends(ge
                 "summary": (p.summary or "").strip(),
                 "prompt": (p.prompt or "").strip(),
                 "keywords": _clean_keywords(p.keywords),
+                "enabled": bool(p.enabled),
             }
+        )
+    limits = plan_limits(cid)
+    enabled = sum(1 for p in profiles if p["enabled"])
+    if limits["max_products"] > 0 and enabled > limits["max_products"]:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Your {limits['plan']} plan allows {limits['max_products']} active products; "
+                f"{enabled} are enabled. Disable some or upgrade the plan."
+            ),
         )
     v.write_json(f"companies/{cid}/products.json", {"products": profiles})
     v.write_text(f"companies/{cid}/products.md", _profiles_to_md(profiles))

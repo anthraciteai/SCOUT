@@ -47,6 +47,7 @@ async def _ensure_summary(topic_id: str, force: bool = False) -> dict[str, Any]:
             "TOPIC TEXT:\n" + raw[:8000] + "\n\nReturn ONLY the JSON described above.",
             temperature=0.2,
             format_json=True,
+            light=True,
         )
         model = await ollama_client.resolve_model()
     except Exception as e:  # noqa: BLE001

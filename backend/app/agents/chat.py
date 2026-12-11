@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, Optional
 
 from .. import ollama_client
 from ._common import _agent_prompt
-from .personas import AGENTS, PRODUCT_LENS, canonical_agent
+from .company_agents import UnknownAgent, find_product, load_products, product_chat_system
+from .personas import AGENTS, canonical_agent
 from .prompts import CHAT_ADDENDUM
 
 
@@ -60,31 +61,17 @@ def opening_message(name: str, result: dict[str, Any]) -> str:
                 lines.append(f"- {r}")
         lines.append("Say who you already have, or cannot bring, and I will restack the crew.")
         return "\n".join(lines).strip()
-    if name == "Davy":
-        take = result.get("quick_take") or ""
-        caps = result.get("capabilities_in_play") or []
+    if result.get("_kind") == "product" or "signal" in result:
+        take = result.get("quick_take") or result.get("technical_summary") or ""
+        caps = result.get("capabilities_in_play") or result.get("capability_matches") or []
         lines = [
-            f"Signal: {result.get('signal', '—')}. {take}",
-            "Davy is the voice-activated C2 product — this is whether those capabilities meet the SBIR.",
+            f"Signal: {result.get('signal', '—')}. {take}".strip(),
+            f"This is whether the SBIR maps to what {name} actually does — if a required piece "
+            "is something it does not ship, say so here.",
         ]
         if caps:
             lines.append("In play: " + "; ".join(str(c) for c in caps[:6]))
         return "\n".join(lines).strip()
-    if name == "Canari":
-        return (
-            f"Signal: {result.get('signal', '—')}. {result.get('quick_take') or ''}\n"
-            "This is whether the SBIR maps to Canari’s goals and objectives, not a branch-mission check."
-        ).strip()
-    if name in ("Vein", "Vien"):
-        return (
-            f"{result.get('technical_summary') or 'Vein product take on file.'}\n"
-            "Vein as a product — if a required approach is something VEIN does not ship, say so."
-        ).strip()
-    if name == "Anthracite":
-        return (
-            f"{result.get('customer_need') or result.get('strategic_value') or 'Business take on file.'}\n"
-            "Constraints (license, teaming limits, transition) belong in this thread."
-        ).strip()
     # generic fallback
     take = result.get("quick_take") or result.get("raw") or json.dumps(result)[:800]
     return str(take)
@@ -112,16 +99,21 @@ async def chat_with_agent(
     history: list[dict[str, Any]],
     user_message: str,
     extra: str = "",
+    *,
+    company_id: Optional[str] = None,
 ) -> str:
     """Continue a working conversation. Returns assistant prose (not JSON)."""
     name = canonical_agent(name)
-    spec = AGENTS[name]
+    spec = AGENTS.get(name)
+    if spec is None:
+        product = find_product(load_products(company_id, include_disabled=True), name)
+        if product is None:
+            raise UnknownAgent(name)
+        spec = {"system": product_chat_system(product)}
     try:
         temperature = min(0.7, float(spec.get("temperature") or 0.4) + 0.1)
     except (TypeError, ValueError):
         temperature = 0.4
-    lens = PRODUCT_LENS.get(name, "")
-    extra = f"{extra}\n\n{lens}".strip() if lens else extra
     briefing = _agent_prompt(topic_text, resume_text, extra)
     system = spec["system"].split("Return ONLY JSON")[0].strip() + "\n\n" + CHAT_ADDENDUM
     system += "\n\nWORKING CONTEXT (topic + resume + current draft):\n" + briefing[:9000]

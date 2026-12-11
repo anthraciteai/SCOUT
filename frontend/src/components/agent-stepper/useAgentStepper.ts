@@ -3,26 +3,29 @@ import { AnalysisApi, CatalogApi, OrgApi } from "../../api";
 import type { AgentResult, Topic } from "../../types";
 import { topicMeta } from "../../lib/topicDisplay";
 import {
-  AGENTS,
-  ORDER,
+  TEAM_VOICES,
   normalizeAgentResults,
   productHeadings,
+  specFor,
   stripHtml,
+  useProductVoices,
   type AgentName,
   type ContributeId,
   type SliceId,
 } from "../agentWorkspace";
 
-/** AgentStepper state + actions: per-agent run (and run-all in ORDER), the
- * selected voice + focused doc slice, and the company/topic context it reads. */
+/** AgentStepper state + actions: per-agent run (and run-all: the company's
+ * products, then the team voices), the selected voice + focused doc slice, and
+ * the company/topic context it reads. */
 export function useAgentStepper(topic: Topic, seed?: Record<string, AgentResult> | null) {
   const topicId = topic.topicId || topic.topicCode || "";
+  const productVoices = useProductVoices().map((p) => p.name);
   const [results, setResults] = useState<Record<string, AgentResult>>(normalizeAgentResults(seed || {}));
   const [busy, setBusy] = useState<string | null>(null);
   const [runningAll, setRunningAll] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [error, setError] = useState("");
-  const [selected, setSelected] = useState<AgentName>("Canari");
+  const [selected, setSelected] = useState<AgentName>("Collier");
   const [focus, setFocus] = useState<SliceId | ContributeId | null>("objective");
   const [mission, setMission] = useState("");
   const [products, setProducts] = useState("");
@@ -32,6 +35,11 @@ export function useAgentStepper(topic: Topic, seed?: Record<string, AgentResult>
   useEffect(() => {
     if (seed && Object.keys(seed).length) setResults(normalizeAgentResults(seed));
   }, [topicId, seed]);
+
+  const firstProduct = productVoices[0];
+  useEffect(() => {
+    if (firstProduct) setSelected((cur) => (cur === "Collier" ? firstProduct : cur));
+  }, [firstProduct]);
 
   useEffect(() => {
     OrgApi.company()
@@ -95,7 +103,7 @@ export function useAgentStepper(topic: Topic, seed?: Record<string, AgentResult>
     setRunningAll(true);
     setResults({});
     let acc: Record<string, AgentResult> = {};
-    for (const name of ORDER) {
+    for (const name of [...productVoices, ...TEAM_VOICES]) {
       acc = await runOne(name, acc);
     }
     setRunningAll(false);
@@ -104,12 +112,12 @@ export function useAgentStepper(topic: Topic, seed?: Record<string, AgentResult>
   const headings = productHeadings(products);
   const data = results[selected];
   const running = busy === selected;
-  const spec = AGENTS[selected];
+  const spec = specFor(selected);
 
   return {
     topicId, results, busy, runningAll, chatOpen, setChatOpen, error,
     selected, setSelected, focus, setFocus, scoutPhrases, docRef,
-    meta, docs, headings, data, running, spec,
+    meta, docs, headings, data, running, spec, productVoices,
     scrollSlice, runOne, runAll,
   };
 }

@@ -5,13 +5,12 @@ import BidBrief from "./BidBrief";
 import ChatDrawer from "./ChatDrawer";
 import { liftColor } from "./HewerCard";
 import {
-  AGENTS,
-  COLORS,
   CONTRIBUTES,
-  PRODUCT_VOICES,
-  ROLES,
   SLICES,
   TEAM_VOICES,
+  colorFor,
+  roleFor,
+  specFor,
   type AgentName,
   type SliceId,
 } from "./agentWorkspace";
@@ -30,21 +29,22 @@ export default function AgentStepper({
   const {
     topicId, results, busy, runningAll, chatOpen, setChatOpen, error,
     selected, setSelected, focus, setFocus, scoutPhrases, docRef,
-    meta, docs, headings, data, running, spec, scrollSlice, runOne, runAll,
+    meta, docs, headings, data, running, spec, productVoices, scrollSlice, runOne, runAll,
   } = s;
 
   const [showVoices, setShowVoices] = useState(false);
 
+  const voiceColor = colorFor(selected);
   const lift = selected === "Hewer" ? (data as HewerResult)?.heavy_lift : undefined;
-  const accent = selected === "Hewer" && lift != null ? liftColor(lift) : COLORS[selected];
+  const accent = selected === "Hewer" && lift != null ? liftColor(lift) : voiceColor;
 
   return (
     <div className={cx(card, "w-full")} data-agent-workspace>
       <BidBrief
         topicId={topicId}
         topicsMeta={meta}
-        onPick={(p) => {
-          setSelected(p as AgentName);
+        onPick={(p: AgentName) => {
+          setSelected(p);
           setShowVoices(true);
         }}
       />
@@ -67,7 +67,7 @@ export default function AgentStepper({
             <span className="block text-[15px] font-bold text-ink">Work it voice-by-voice</span>
             <span className="mt-1 block max-w-xl text-[12.5px] leading-relaxed text-muted">
               Optional — the brief above already picks a product. Expand to hear each voice against
-              the source: Canari, Vein, and Davy map a product to this SBIR; the team voices shape
+              the source: each of your products maps itself to this SBIR; the team voices shape
               how we&apos;d bid it.
             </span>
           </span>
@@ -160,7 +160,7 @@ export default function AgentStepper({
               Product voices · does this SBIR map?
             </div>
             <div className="mt-0.5 flex flex-wrap gap-2">
-              {PRODUCT_VOICES.map((name) => (
+              {productVoices.map((name) => (
                 <AgentPill
                   key={name}
                   name={name}
@@ -168,10 +168,15 @@ export default function AgentStepper({
                   has={Boolean(results[name])}
                   onClick={() => {
                     setSelected(name);
-                    setFocus(AGENTS[name].reads[0] || null);
+                    setFocus(specFor(name).reads[0] || null);
                   }}
                 />
               ))}
+              {productVoices.length === 0 && (
+                <span className="text-[12.5px] text-muted">
+                  No products yet — add them on the Company page.
+                </span>
+              )}
             </div>
             <div className="mt-3.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-muted">
               Team voices · how would we bid it
@@ -185,7 +190,7 @@ export default function AgentStepper({
                   has={Boolean(results[name])}
                   onClick={() => {
                     setSelected(name);
-                    setFocus(AGENTS[name].reads[0] || null);
+                    setFocus(specFor(name).reads[0] || null);
                   }}
                 />
               ))}
@@ -196,22 +201,22 @@ export default function AgentStepper({
             className={cx(card, "relative overflow-hidden bg-surface2")}
             style={{
               borderColor: accent,
-              boxShadow: `0 0 0 1px ${COLORS[selected]}22, 0 24px 60px -30px ${COLORS[selected]}55`,
+              boxShadow: `0 0 0 1px ${voiceColor}22, 0 24px 60px -30px ${voiceColor}55`,
             }}
           >
             <span
               aria-hidden
               className="absolute inset-x-0 top-0 h-[3px]"
-              style={{ background: COLORS[selected] }}
+              style={{ background: voiceColor }}
             />
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <span
                   className="h-2.5 w-2.5 rounded-full shadow-[0_0_8px_currentColor]"
-                  style={{ background: COLORS[selected], color: COLORS[selected] }}
+                  style={{ background: voiceColor, color: voiceColor }}
                 />
                 <strong className="text-[15px] text-ink">{selected}</strong>
-                <span className="text-[12.5px] text-muted">· {ROLES[selected]}</span>
+                <span className="text-[12.5px] text-muted">· {roleFor(selected)}</span>
               </div>
               <div className="flex gap-1.5">
                 <button

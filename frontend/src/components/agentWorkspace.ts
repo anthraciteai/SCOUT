@@ -1,30 +1,70 @@
-/** Product voices map that product to this SBIR. People voices (Collier, Hewer, Flint) stay people. */
+/** Product voices come from the company's own products (Company page): each one maps
+ *  that product to this SBIR. Team voices (Collier, Hewer, Flint) are the same for everyone. */
 
-export const ORDER = ["Canari", "Vein", "Anthracite", "Collier", "Hewer", "Flint", "Davy"] as const;
-export type AgentName = (typeof ORDER)[number];
+import { useEffect, useState } from "react";
+import { AnalysisApi } from "../api";
+import type { AgentMeta } from "../types";
 
-export const ROLES: Record<AgentName, string> = {
-  Canari: "Canari the product",
-  Vein: "Vein as a product",
-  Anthracite: "Business development",
+/** Any council voice: a company product name or one of TEAM_VOICES. */
+export type AgentName = string;
+
+export const TEAM_VOICES: AgentName[] = ["Collier", "Hewer", "Flint"];
+
+export const ROLES: Record<string, string> = {
   Collier: "Who to add (teaming)",
   Hewer: "Heavy lift + adaptation",
   Flint: "Creative — your tools, unexpected uses",
-  Davy: "Davy — voice-activated C2",
 };
 
-export const COLORS: Record<AgentName, string> = {
-  Canari: "#35d07f", // green — matches anthracite-web
-  Vein: "#ff7a1a", // ember
-  Anthracite: "#a3a9b4",
+/** Fixed colors for the team voices, plus Anthracite's products so they match anthracite-web. */
+export const COLORS: Record<string, string> = {
   Collier: "#c98b3a",
   Hewer: "#e0704f",
   Flint: "#ffc24b",
-  Davy: "#8a7bff", // violet — matches anthracite-web
+  Canari: "#35d07f",
+  Vein: "#ff7a1a",
+  Vien: "#ff7a1a",
+  Davy: "#8a7bff",
 };
 
-export const PRODUCT_VOICES: AgentName[] = ["Canari", "Vein", "Davy"];
-export const TEAM_VOICES: AgentName[] = ["Anthracite", "Collier", "Hewer", "Flint"];
+const PALETTE = ["#35d07f", "#ff7a1a", "#8a7bff", "#4fb3ff", "#ff5fa2", "#2fd3c6", "#b48cff", "#9bd14a"];
+
+export function colorFor(name: string): string {
+  if (COLORS[name]) return COLORS[name];
+  let h = 0;
+  for (const ch of name.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return PALETTE[h % PALETTE.length];
+}
+
+let voicesCache: Promise<AgentMeta[]> | null = null;
+const productRoles: Record<string, string> = {};
+
+/** The company's product voices (enabled ones), loaded once per page load. */
+export function useProductVoices(): AgentMeta[] {
+  const [voices, setVoices] = useState<AgentMeta[]>([]);
+  useEffect(() => {
+    voicesCache ??= AnalysisApi.agentNames().catch(() => [] as AgentMeta[]);
+    let live = true;
+    voicesCache.then((all) => {
+      const products = all.filter((a) => a.kind === "product" && a.enabled !== false);
+      for (const p of products) productRoles[p.name] = p.role;
+      if (live) setVoices(products);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  return voices;
+}
+
+/** Forget cached voices (after the company edits its products). */
+export function resetProductVoices() {
+  voicesCache = null;
+}
+
+export function roleFor(name: string): string {
+  return ROLES[name] || productRoles[name] || `${name} the product`;
+}
 
 export type SliceId =
   | "component"
@@ -66,26 +106,9 @@ export const CONTRIBUTES: Record<ContributeId, { label: string; hint: string }> 
 
 const PRODUCT_READS: SliceId[] = ["products", "objective", "description", "keywords", "scout_tags"];
 
-export const AGENTS: Record<
-  AgentName,
-  { reads: SliceId[]; contributes: ContributeId[]; because: string }
-> = {
-  Canari: {
-    reads: PRODUCT_READS,
-    contributes: ["technical_approach"],
-    because: "Does this SBIR map to Canari’s goals and objectives?",
-  },
-  Vein: {
-    reads: PRODUCT_READS,
-    contributes: ["technical_approach"],
-    because:
-      "Vein as a product — does it map to this SBIR’s objectives? Maps the required technical work to skills we can actually show.",
-  },
-  Anthracite: {
-    reads: ["component", "objective", "company_mission", "scout_tags"],
-    contributes: ["transition"],
-    because: "Is the customer’s mission the same story as ours, and is there a transition path?",
-  },
+export type AgentSpec = { reads: SliceId[]; contributes: ContributeId[]; because: string };
+
+export const AGENTS: Record<string, AgentSpec> = {
   Collier: {
     reads: ["description", "products", "me"],
     contributes: ["teaming"],
@@ -101,13 +124,18 @@ export const AGENTS: Record<
     contributes: ["technical_approach"],
     because: "Only tools on the ME resume — unexpected pairings that still deliver.",
   },
-  Davy: {
-    reads: PRODUCT_READS,
-    contributes: ["technical_approach"],
-    because:
-      "Davy is a voice-activated C2 system. Do its own capabilities meet this SBIR’s objectives?",
-  },
 };
+
+/** Spec for any voice; product voices share one shape built from the product's name. */
+export function specFor(name: string): AgentSpec {
+  return (
+    AGENTS[name] || {
+      reads: PRODUCT_READS,
+      contributes: ["technical_approach"],
+      because: `Does this SBIR map to what ${name} actually does? Judged from the product description your company wrote.`,
+    }
+  );
+}
 
 /** Old council blobs stored Vien. Show them on Vein. */
 export function normalizeAgentResults<T extends Record<string, unknown>>(

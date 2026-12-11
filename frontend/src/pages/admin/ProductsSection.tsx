@@ -8,7 +8,7 @@ export default function ProductsSection({ a }: { a: AdminState }) {
       <div className={cx(row, spread)} style={{ alignItems: "baseline" }}>
         <div>
           <h2 style={{ margin: 0 }}>Company products</h2>
-          <p className={textMeta} style={{ marginTop: 4 }}>Build prompts + keywords steer how SCOUT matches topics to each product.</p>
+          <p className={textMeta} style={{ marginTop: 4 }}>Each product is its own agent. Build prompts + keywords steer matching, and the prompt is that agent&apos;s instructions in the Council.</p>
         </div>
         <button className={btn({ size: "sm" })} onClick={addProduct}>+ Add product</button>
       </div>
@@ -17,6 +17,10 @@ export default function ProductsSection({ a }: { a: AdminState }) {
           <div key={i} className="rounded-xl p-3" style={{ border: "1px solid var(--border)", background: "var(--surface-2)" }}>
             <div className={cx(row, spread)} style={{ gap: 8 }}>
               <input value={p.name} onChange={(e) => updateProduct(i, { name: e.target.value })} placeholder="Product name" style={{ fontWeight: 700, flex: 1 }} />
+              <label className={textMeta} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <input type="checkbox" checked={p.enabled} onChange={(e) => updateProduct(i, { enabled: e.target.checked })} />
+                active
+              </label>
               <button className={btn({ variant: "danger", size: "sm" })} onClick={() => removeProduct(i)}>remove</button>
             </div>
             <input value={p.summary} onChange={(e) => updateProduct(i, { summary: e.target.value })} placeholder="One-line summary" style={{ width: "100%", marginTop: 8 }} />

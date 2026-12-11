@@ -45,6 +45,7 @@ export interface ProductDraft {
   summary: string;
   prompt: string;
   keywords: string;
+  enabled: boolean;
 }
 
 export const toDraft = (p: ProductProfile): ProductDraft => ({
@@ -53,6 +54,7 @@ export const toDraft = (p: ProductProfile): ProductDraft => ({
   summary: p.summary || "",
   prompt: p.prompt || "",
   keywords: (p.keywords || []).join(", "),
+  enabled: p.enabled !== false,
 });
 
 export function actByUserMap(metrics: AdminMetrics | null) {

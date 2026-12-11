@@ -1,4 +1,4 @@
-import { COLORS, type AgentName } from "../agentWorkspace";
+import { colorFor, type AgentName } from "../agentWorkspace";
 
 /** A clearly-clickable voice chip: colored dot + tinted fill + colored border.
  *  Selected = solid fill in the voice color. `has` marks voices already run. */
@@ -13,7 +13,7 @@ export default function AgentPill({
   has: boolean;
   onClick: () => void;
 }) {
-  const color = COLORS[name];
+  const color = colorFor(name);
   return (
     <button
       type="button"

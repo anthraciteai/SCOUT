@@ -3,13 +3,13 @@ import { useState } from "react";
 import AgentChat from "./AgentChat";
 import AgentPill from "./agent-stepper/AgentPill";
 import {
-  AGENTS,
-  COLORS,
   CONTRIBUTES,
-  PRODUCT_VOICES,
-  ROLES,
   SLICES,
   TEAM_VOICES,
+  colorFor,
+  roleFor,
+  specFor,
+  useProductVoices,
   type AgentName,
 } from "./agentWorkspace";
 
@@ -24,8 +24,9 @@ export default function ProposalAgents({
   const [prefill, setPrefill] = useState("");
   const [prefillNonce, setPrefillNonce] = useState(0);
 
-  const spec = AGENTS[agent];
-  const accent = COLORS[agent];
+  const productVoices = useProductVoices().map((p) => p.name);
+  const spec = specFor(agent);
+  const accent = colorFor(agent);
   const sections = spec.contributes.map((id) => CONTRIBUTES[id].label).join(" + ");
 
   function draftWith() {
@@ -56,7 +57,7 @@ export default function ProposalAgents({
           Product voices · does this SBIR map?
         </div>
         <div className="mt-0.5 flex flex-wrap gap-2">
-          {PRODUCT_VOICES.map((name) => (
+          {productVoices.map((name) => (
             <AgentPill
               key={name}
               name={name}
@@ -91,7 +92,7 @@ export default function ProposalAgents({
               style={{ background: accent, color: accent }}
             />
             <strong className="text-[14px] text-ink">{agent}</strong>
-            <span className="text-[12.5px] text-muted">· {ROLES[agent]}</span>
+            <span className="text-[12.5px] text-muted">· {roleFor(agent)}</span>
           </div>
           <p className="mt-1.5 mb-0 text-[12.5px] leading-relaxed text-muted">{spec.because}</p>
         </div>

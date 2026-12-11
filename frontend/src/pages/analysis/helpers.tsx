@@ -1,10 +1,8 @@
 import { card, kv, textMeta, tightList } from "../../ui";
 import type { AgentResult } from "../../types";
-import { COLORS } from "../../components/agentWorkspace";
+import { COLORS, colorFor } from "../../components/agentWorkspace";
 
-// Canonical agent palette lives in agentWorkspace.COLORS; `Vien` is a legacy
-// spelling alias kept so an older run labelled "Vien" still resolves to ember.
-export const AGENT_COLORS: Record<string, string> = { ...COLORS, Vien: "#ff7a1a" };
+export const AGENT_COLORS: Record<string, string> = COLORS;
 
 export { recClass } from "../../lib/commons/verdict";
 
@@ -20,7 +18,7 @@ export function List({ items }: { items?: unknown }) {
 }
 
 export function AgentCard({ name, data }: { name: string; data: AgentResult }) {
-  const color = AGENT_COLORS[name] || "#8b949e";
+  const color = colorFor(name);
   return (
     <div className={card}>
       <div className="mb-1.5 flex items-center gap-2">
@@ -32,7 +30,7 @@ export function AgentCard({ name, data }: { name: string; data: AgentResult }) {
         <span className="text-[12.5px] text-muted">· {data._role}</span>
       </div>
       {Object.entries(data)
-        .filter(([k]) => k !== "_role")
+        .filter(([k]) => !k.startsWith("_"))
         .map(([k, v]) => (
           <div key={k} style={{ marginBottom: 6 }}>
             <div className={kv}>{k.replace(/_/g, " ")}</div>

@@ -20,6 +20,11 @@ def _ok(part: str) -> str:
     return p
 
 
+def agent_slug(agent: str) -> str:
+    """Path-safe file stem for a council voice; company product names may hold spaces."""
+    return re.sub(r"[^a-z0-9._-]+", "-", (agent or "").strip().lower()).strip("-.") or "agent"
+
+
 def _now() -> str:
     return datetime.utcnow().isoformat() + "Z"
 
@@ -141,5 +146,5 @@ class VaultKeys:
     def chat_path(self, topic_id: str, ident: Identity, agent: str) -> str:
         return (
             f"sbir/{_ok(topic_id)}/{_ok(ident.company_id)}/users/{_ok(ident.user_id)}"
-            f"/chat/{_ok(agent.lower())}.json"
+            f"/chat/{_ok(agent_slug(agent))}.json"
         )

@@ -17,7 +17,23 @@ router = APIRouter(prefix="/api/analysis", tags=["analysis"])
 
 @router.get("/agents")
 def list_agent_names():
-    return [{"name": n, "role": s["role"]} for n, s in agents.AGENTS.items()]
+    """The caller's council voices: its company's products, then Collier/Hewer/Flint."""
+    ident = current_identity()
+    cid = ident.company_id if ident else None
+    out = [
+        {
+            "name": p["name"],
+            "role": p.get("summary") or f"{p['name']} the product",
+            "kind": "product",
+            "id": p["id"],
+            "enabled": p.get("enabled", True),
+        }
+        for p in agents.load_products(cid, include_disabled=True)
+    ]
+    out += [
+        {"name": n, "role": agents.AGENTS[n]["role"], "kind": "team"} for n in agents.FIXED_AGENTS
+    ]
+    return out
 
 
 @router.get("")

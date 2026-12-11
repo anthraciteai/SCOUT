@@ -7,6 +7,17 @@ export interface ProductProfile {
   summary?: string;
   prompt?: string;
   keywords?: string[];
+  enabled?: boolean;
+}
+
+export interface CompanyUsage {
+  month: string;
+  company_id: string;
+  council_runs: number;
+  usd: number;
+  usd_by_op: Record<string, number>;
+  tokens: Record<string, { calls: number; input: number; output: number; usd: number }>;
+  plan: { plan: string; council_monthly: number; max_product_agents_per_run: number; max_products: number };
 }
 
 export const OrgApi = {
@@ -17,6 +28,7 @@ export const OrgApi = {
     api
       .get<{ company_id: string; products: ProductProfile[] }>("/org/company/product-profiles")
       .then((r) => r.data.products),
+  usage: () => api.get<CompanyUsage>("/org/company/usage").then((r) => r.data),
   saveProductProfiles: (products: ProductProfile[]) =>
     api
       .put<{ ok: boolean; products: ProductProfile[] }>("/org/company/product-profiles", { products })

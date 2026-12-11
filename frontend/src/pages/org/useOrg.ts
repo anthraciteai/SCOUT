@@ -3,6 +3,7 @@ import { OrgApi, type ProductProfile } from "../../api";
 import type { OrgCompany, OrgEmployee, SbirWorkspace } from "../../types";
 import { useAuth } from "../../auth";
 import { useToast } from "../../toast";
+import { resetProductVoices } from "../../components/agentWorkspace";
 import { toDraft, type EmployeeDraft, type ProductDraft, type ResumeMeta } from "./helpers";
 
 /** All Company (Org) state + actions: company/mission, product profiles,
@@ -47,7 +48,7 @@ export function useOrg() {
   }
 
   function addProduct() {
-    setProducts((ps) => [...ps, { name: "", summary: "", prompt: "", keywords: "" }]);
+    setProducts((ps) => [...ps, { name: "", summary: "", prompt: "", keywords: "", enabled: true }]);
   }
 
   function removeProduct(i: number) {
@@ -65,9 +66,11 @@ export function useOrg() {
           summary: p.summary.trim(),
           prompt: p.prompt.trim(),
           keywords: p.keywords.split(",").map((k) => k.trim()).filter(Boolean),
+          enabled: p.enabled,
         }));
       const saved = await OrgApi.saveProductProfiles(payload);
       setProducts(saved.map(toDraft));
+      resetProductVoices();
       toast("Products saved — re-tagging matching in the background.");
     } catch (err: any) {
       toast(err?.response?.data?.detail || err.message || "Save failed", "error");

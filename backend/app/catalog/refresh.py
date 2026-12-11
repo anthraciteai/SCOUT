@@ -236,4 +236,5 @@ async def refresh_catalog(
     out = serialize_pass(pass_row, open_ids=open_ids)
     out["skipped"] = skipped
     out["skip_existing"] = skip_existing
+    out["cap_hit"] = enriched_n >= cap
     return out

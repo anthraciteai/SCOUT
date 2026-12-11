@@ -11,8 +11,9 @@ from ... import agents, collab, dsip
 from ...db import get_session
 from ...identity import current_identity
 from ...resume_service import get_resume_text
-from ...usage_meter import record_event
+from ...usage_meter import metered, record_event
 from ...vault import get_vault
+from ...vault.paths import agent_slug
 from ._common import _merge_meta, _seed_chat
 
 router = APIRouter(prefix="/api/analysis", tags=["analysis"])
@@ -24,16 +25,18 @@ class AgentRequest(BaseModel):
     resume_id: Optional[int] = None
     force: bool = False
     topics_meta: Optional[dict[str, dict]] = None
-    # JSON of already-run agents, used as peer context (e.g. for Davy/Hewer).
+    # JSON of already-run agents, used as peer context for Collier/Hewer/Flint.
     context: Optional[str] = None
 
 
 @router.post("/agent")
 async def run_agent(req: AgentRequest, session: Session = Depends(get_session)):
-    if req.agent not in agents.AGENTS:
+    ident = current_identity()
+    cid = ident.company_id if ident else None
+    if agents.agent_role(req.agent, cid) is None:
         raise HTTPException(
             status_code=400,
-            detail=f"Unknown agent '{req.agent}'. Options: {list(agents.AGENTS)}",
+            detail=f"Unknown agent '{req.agent}'. Options: {agents.agent_names(cid)}",
         )
     _, resume_text = get_resume_text(session, req.resume_id)
 
@@ -45,10 +48,9 @@ async def run_agent(req: AgentRequest, session: Session = Depends(get_session)):
         topic = {**topic, **topic["topic"]}
     topic = _merge_meta(topic, (req.topics_meta or {}).get(req.topic_id))
 
-    ident = current_identity()
     vault = get_vault()
     agent_name = agents.canonical_agent(req.agent)
-    cache_name = "flint.json" if agent_name == "Flint" else f"{agent_name.lower()}.json"
+    cache_name = f"{agent_slug(agent_name)}.json"
     if ident:
         vault.grant_sbir(
             ident,
@@ -75,9 +77,10 @@ async def run_agent(req: AgentRequest, session: Session = Depends(get_session)):
 
     topic_text = agents.summarize_topic(topic)
     extra = ""
-    if req.context and agent_name not in agents.PRODUCT_LENS:
+    if req.context and agent_name in agents.AGENTS:
         extra = f"\n\nPEER ASSESSMENTS:\n{req.context}"
-    result = await agents.run_single_agent(agent_name, topic_text, resume_text, extra=extra)
+    with metered("agent"):
+        result = await agents.run_single_agent(agent_name, topic_text, resume_text, extra=extra, company_id=cid)
     model = await agents.ollama_client.resolve_model()
     if ident:
         record_event(

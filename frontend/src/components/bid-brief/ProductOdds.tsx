@@ -1,5 +1,5 @@
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
-import { COLORS, type AgentName } from "../agentWorkspace";
+import { colorFor } from "../agentWorkspace";
 
 /** Donut comparing each product's odds of actually completing the SBIR. The
  *  recommended product's slice is solid; the others dim so the winner pops. */
@@ -10,18 +10,17 @@ export default function ProductOdds({
   odds: Record<string, number>;
   recommended: string;
 }) {
-  const order: AgentName[] = ["Canari", "Vein", "Davy"];
-  const entries = order.map((p) => ({
+  const entries = Object.keys(odds).map((p) => ({
     name: p,
     value: Math.max(0, Math.round(odds[p] ?? 0)),
-    color: COLORS[p] || "#8a7bff",
+    color: colorFor(p),
   }));
   const shown = entries.filter((e) => e.value > 0);
   const rec = recommended && recommended.toLowerCase() !== "none" ? recommended : "";
   const top = entries.reduce((a, b) => (b.value > a.value ? b : a), entries[0]);
   const centerName = rec || top.name;
   const centerVal = Math.round(odds[centerName] ?? top.value ?? 0);
-  const centerColor = COLORS[centerName as AgentName] || "#ff7a1a";
+  const centerColor = colorFor(centerName);
 
   return (
     <div className="w-full rounded-xl border border-hair bg-bg2/40 p-3.5 lg:w-[250px]">

@@ -8,19 +8,17 @@ from typing import Any, Optional
 
 from ..commons.coerce import clamp_int
 
-_BRIEF_PRODUCTS = ("Canari", "Vein", "Davy")
-
-
 def _clamp_trl(v: Any, default: int) -> int:
     return clamp_int(v, 1, 9, default)
 
 
 def _normalize_brief(brief: dict[str, Any], products: dict[str, Any]) -> dict[str, Any]:
-    """Keep the model honest: a real product name, sane TRLs, clamped score."""
+    """Keep the model honest: one of the weighed products, sane TRLs, clamped score."""
     if not isinstance(brief, dict) or brief.get("raw"):
         return brief if isinstance(brief, dict) else {"raw": str(brief)}
+    names = list(products)
     rp = str(brief.get("recommended_product") or "").strip()
-    rp_canon = next((p for p in _BRIEF_PRODUCTS if p.lower() == rp.lower()), None)
+    rp_canon = next((p for p in names if p.lower() == rp.lower()), None)
     brief["recommended_product"] = rp_canon or ("none" if rp.lower() in ("", "none") else rp)
     cur = _clamp_trl(brief.get("trl_current"), 3)
     tgt = _clamp_trl(brief.get("trl_target"), max(cur, 4))
@@ -33,7 +31,6 @@ def _normalize_brief(brief: dict[str, Any], products: dict[str, Any]) -> dict[st
         if isinstance(res, dict):
             signals[name] = {
                 "signal": res.get("signal"),
-                "maps": res.get("maps_to_canari"),
                 "fit": res.get("technical_fit_score") or res.get("confidence"),
             }
     brief["product_signals"] = signals
@@ -41,9 +38,10 @@ def _normalize_brief(brief: dict[str, Any], products: dict[str, Any]) -> dict[st
     # Completion odds drive the comparison donut. Clamp to 0-100 and, when the
     # model omits a product, fall back to that product's own fit/confidence.
     raw_odds = brief.get("completion_odds") if isinstance(brief.get("completion_odds"), dict) else {}
+    raw_odds = {str(k).lower(): v for k, v in raw_odds.items()}
     odds: dict[str, int] = {}
-    for p in _BRIEF_PRODUCTS:
-        v = raw_odds.get(p)
+    for p in names:
+        v = raw_odds.get(p.lower())
         if v is None:
             v = (signals.get(p) or {}).get("fit")
         odds[p] = clamp_int(v, 0, 100, 0)

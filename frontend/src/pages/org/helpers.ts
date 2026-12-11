@@ -12,6 +12,7 @@ export interface ProductDraft {
   summary: string;
   prompt: string;
   keywords: string;
+  enabled: boolean;
 }
 
 export interface ResumeMeta {
@@ -28,5 +29,6 @@ export function toDraft(p: ProductProfile): ProductDraft {
     summary: p.summary || "",
     prompt: p.prompt || "",
     keywords: (p.keywords || []).join(", "),
+    enabled: p.enabled !== false,
   };
 }
